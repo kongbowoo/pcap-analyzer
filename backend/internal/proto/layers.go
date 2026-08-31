@@ -17,12 +17,15 @@ const (
 	protoTCP   = 6
 	protoUDP   = 17
 	protoICMP6 = 58
+	protoARP   = 255
 )
 
 type Parsed struct {
 	EthType uint16
 	SrcMAC  string
 	DstMAC  string
+
+	L4Proto uint8
 
 	SrcIP net.IP
 	DstIP net.IP
@@ -136,6 +139,7 @@ func Parse(data []byte) *Parsed {
 	switch ethertype {
 	case ethTypeARP:
 		p.ARP = parseARP(data[offset:])
+		p.L4Proto = protoARP
 	case ethTypeIPv4:
 		p.parseIPv4(data[offset:])
 	case ethTypeIPv6:
@@ -184,6 +188,7 @@ func (p *Parsed) parseIPv6(b []byte) {
 }
 
 func (p *Parsed) parseL4(proto int, b []byte) {
+	p.L4Proto = uint8(proto)
 	switch uint8(proto) {
 	case protoTCP:
 		p.TCP = parseTCP(b)

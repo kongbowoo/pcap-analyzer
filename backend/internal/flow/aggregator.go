@@ -52,19 +52,8 @@ func (a *Aggregator) Assign(p *proto.Parsed, length int32, tsUs int64) (int64, b
 	}
 	srcIP, srcPort := endpointKey(p.SrcIP, p.SrcPort())
 	dstIP, dstPort := endpointKey(p.DstIP, p.DstPort())
-	protoNum := uint8(0)
-	switch {
-	case p.TCP != nil:
-		protoNum = 6
-	case p.UDP != nil:
-		protoNum = 17
-	case p.ICMP != nil:
-		if p.IPv6 != nil {
-			protoNum = 58
-		} else {
-			protoNum = 1
-		}
-	default:
+	protoNum := p.L4Proto
+	if protoNum == 0 {
 		protoNum = 255
 	}
 	fwd := Key{SrcIP: srcIP, DstIP: dstIP, SrcPort: srcPort, DstPort: dstPort, Proto: protoNum}

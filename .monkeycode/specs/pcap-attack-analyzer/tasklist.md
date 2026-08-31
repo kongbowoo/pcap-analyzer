@@ -33,7 +33,7 @@ Feature: pcap-attack-analyzer
   - 5.2 实现统计聚合器：协议分布、时间分桶趋势、Top N 会话/源/目标
   - 5.3* 编写属性测试验证 P2（每个包归属唯一会话）与 P4（overview 与索引聚合一致）
 
-- [ ] 6. 实现任务管理与核心 API（Requirement 1、2、8）
+- [x] 6. 实现任务管理与核心 API（Requirement 1、2、8）
   - 6.1 实现任务状态机与 worker 调度（queued→running→completed/failed、goroutine 执行、并发上限 2、进度与阶段上报）
   - 6.2 实现上传 API：multipart 接收、魔数与 500MB 校验、错误码 400 INVALID_FORMAT / 413 FILE_TOO_LARGE / 429（Requirement 1 AC1-3）
   - 6.3 实现任务列表、状态进度、删除 API（Requirement 8 AC2）
