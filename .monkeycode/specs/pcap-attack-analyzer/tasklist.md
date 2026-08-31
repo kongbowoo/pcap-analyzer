@@ -41,7 +41,7 @@ Feature: pcap-attack-analyzer
   - 6.5 实现会话列表与概览统计 API（Requirement 6）
   - 6.6* 编写集成测试：上传合成 pcap → 轮询至 completed → 断言任务统计
 
-- [ ] 7. 实现规则引擎与 9 类攻击特征（Requirement 4、5）
+- [x] 7. 实现规则引擎与 9 类攻击特征（Requirement 4、5）
   - 7.1 实现 Rule 接口、参数化框架（DefaultParams/Params 加载）、事件记录与告警聚合器（同源实体+规则聚合、severity 判定，Requirement 4 AC1-3）
   - 7.2 实现端口扫描、主机发现、SYN 泛洪规则（统计窗口阈值，Requirement 5 AC1-3）
   - 7.3 实现 SQL 注入与 XSS 规则（特征正则集，Requirement 5 AC4-5）

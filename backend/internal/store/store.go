@@ -70,9 +70,23 @@ CREATE TABLE IF NOT EXISTS http_events (
   status_code INTEGER NOT NULL,
   resp_len INTEGER NOT NULL,
   ts_offset_us INTEGER NOT NULL,
+  body_preview BLOB NOT NULL DEFAULT '',
   PRIMARY KEY (task_id, seq, flow_id)
 );
 CREATE INDEX IF NOT EXISTS idx_http_task ON http_events(task_id);
+
+CREATE TABLE IF NOT EXISTS syn_events (
+  task_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  src_ip BLOB NOT NULL,
+  dst_ip BLOB NOT NULL,
+  src_port INTEGER NOT NULL,
+  dst_port INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  ts_offset_us INTEGER NOT NULL,
+  PRIMARY KEY (task_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_syn_task_kind ON syn_events(task_id, kind);
 
 CREATE TABLE IF NOT EXISTS dns_events (
   task_id TEXT NOT NULL,
@@ -144,3 +158,6 @@ func Open(path string) (*Store, error) {
 func (s *Store) Close() error {
 	return s.db.Close()
 }
+
+// DB 暴露底层连接供规则引擎执行只读统计查询。
+func (s *Store) DB() *sql.DB { return s.db }

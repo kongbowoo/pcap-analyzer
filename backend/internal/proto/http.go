@@ -6,6 +6,9 @@ import (
 	"strings"
 )
 
+// MaxBodyPreview 是 HTTPInfo.Body 保留的最大字节数。
+const MaxBodyPreview = 512
+
 type HTTPInfo struct {
 	IsRequest  bool
 	Method     string
@@ -16,6 +19,19 @@ type HTTPInfo struct {
 	BodyLen    int
 	ReqLen     int
 	RespLen    int
+	Body       []byte
+}
+
+func takeBodyPreview(payload []byte, headersEnd int) []byte {
+	start := headersEnd + 4
+	if start >= len(payload) {
+		return nil
+	}
+	body := payload[start:]
+	if len(body) > MaxBodyPreview {
+		body = body[:MaxBodyPreview]
+	}
+	return body
 }
 
 var httpMethods = [][]byte{
@@ -76,6 +92,7 @@ func parseHTTPRequest(payload []byte) *HTTPInfo {
 			}
 		}
 		h.BodyLen = len(payload) - headersEnd - 4
+		h.Body = takeBodyPreview(payload, headersEnd)
 	}
 	return h
 }
@@ -103,6 +120,7 @@ func parseHTTPResponse(payload []byte) *HTTPInfo {
 	headersEnd := bytes.Index(payload, []byte("\r\n\r\n"))
 	if headersEnd >= 0 {
 		h.BodyLen = len(payload) - headersEnd - 4
+		h.Body = takeBodyPreview(payload, headersEnd)
 	}
 	return h
 }
