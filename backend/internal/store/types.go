@@ -51,15 +51,26 @@ type FlowRow struct {
 }
 
 type HTTPEventRow struct {
+	Seq         int64
+	FlowID      int64
+	Method      string
+	Host        string
+	Path        string
+	Query       string
+	ReqLen      int64
+	StatusCode  int64
+	RespLen     int64
+	TsOffsetUs  int64
+	BodyPreview []byte
+}
+
+type SYNEventRow struct {
 	Seq        int64
-	FlowID     int64
-	Method     string
-	Host       string
-	Path       string
-	Query      string
-	ReqLen     int64
-	StatusCode int64
-	RespLen    int64
+	SrcIP      []byte
+	DstIP      []byte
+	SrcPort    uint16
+	DstPort    uint16
+	Kind       string
 	TsOffsetUs int64
 }
 

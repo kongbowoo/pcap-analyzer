@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/kongbowoo/pcap-analyzer/backend/internal/api"
+	"github.com/kongbowoo/pcap-analyzer/backend/internal/rule"
 	"github.com/kongbowoo/pcap-analyzer/backend/internal/store"
 	"github.com/kongbowoo/pcap-analyzer/backend/internal/task"
 )
@@ -42,6 +43,7 @@ func main() {
 
 	maxRunning := envInt("MAX_RUNNING_TASKS", 3)
 	mgr := task.NewManager(st, dataDir, maxRunning)
+	mgr.SetEngine(rule.NewEngine())
 
 	srv := api.New(st, mgr, maxRunning)
 	mux := http.NewServeMux()

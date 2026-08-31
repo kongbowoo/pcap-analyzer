@@ -162,6 +162,10 @@ func (m *Manager) run(taskID string) {
 		fail(err)
 		return
 	}
+	if err := m.st.InsertSYNEvents(ctx, taskID, collector.SYNRows()); err != nil {
+		fail(err)
+		return
+	}
 	if err := m.st.InsertFlowsBatch(ctx, taskID, collector.Snapshot()); err != nil {
 		fail(err)
 		return
