@@ -66,6 +66,11 @@ func (m *Manager) Launch(taskID string) {
 	go m.run(taskID)
 }
 
+// RunSync 同步执行解析与规则管线，供测试与内部调用使用。
+func (m *Manager) RunSync(taskID string) {
+	m.run(taskID)
+}
+
 func (m *Manager) run(taskID string) {
 	ctx := context.Background()
 	task, err := m.st.GetTask(ctx, taskID)
