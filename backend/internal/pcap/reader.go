@@ -95,6 +95,7 @@ func NewReader(r io.Reader) (*Reader, error) {
 
 func (r *Reader) Format() Format   { return r.format }
 func (r *Reader) LinkType() uint32 { return r.linkType }
+func (r *Reader) Pos() int64       { return r.pos }
 
 func (r *Reader) Next() (*Packet, error) {
 	if r.format == FormatPcapng {
