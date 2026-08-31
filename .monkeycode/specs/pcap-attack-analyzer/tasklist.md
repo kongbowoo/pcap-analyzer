@@ -3,32 +3,32 @@
 Feature: pcap-attack-analyzer
 依据: requirements.md / design.md (2026-08-31)
 
-- [ ] 1. 初始化项目骨架
+- [x] 1. 初始化项目骨架
   - 创建 backend/ Go 模块（go.mod）与 internal 目录结构：api、task、pcap、proto、flow、stats、rule、alert、store
   - 创建 frontend/ Vue3 + TypeScript + Vite 脚手架，配置 vite 反向代理（/api → http://localhost:8080）与 allowedHosts
   - 编写后端入口 cmd/server/main.go：启动 HTTP 服务、初始化 data/uploads 数据目录、注册路由骨架
   - 对应 design.md "Components and Interfaces"
 
-- [ ] 2. 实现存储层（design.md "Data Models"）
+- [x] 2. 实现存储层（design.md "Data Models"）
   - 2.1 实现 SQLite 连接管理（modernc.org/sqlite 纯 Go 驱动，WAL 模式）与 8 张表建表语句（tasks/packet_index/flows/http_events/dns_events/arp_events/alerts/alert_events）
   - 2.2 实现仓储方法：任务 CRUD、包索引批量写入（每 10000 包一个事务）、会话 upsert、HTTP/DNS/ARP 事件批量插入、告警与事件写入、分页查询
   - 2.3 实现存储层错误处理工具（错误包装与错误码映射）
   - 2.4* 编写存储层单元测试（建表、批量写入、分页查询）
 
-- [ ] 3. 实现 pcap/pcapng 解析器（Requirement 2）
+- [x] 3. 实现 pcap/pcapng 解析器（Requirement 2）
   - 3.1 实现 pcap 文件解析：全局头（大端/小端魔数）、逐包头读取、数据包字节偏移记录
   - 3.2 实现 pcapng 解析：SHB/IDB/EPB 块遍历、接口时间分辨率处理
   - 3.3 实现损坏/截断包容错：跳过数据包、累计 skipped 计数、解析继续（Requirement 2 AC3）
   - 3.4* 编写解析器属性测试，验证 design.md 正确性属性 P1（packet_total = 解析成功数 + skipped）
   - 3.5* 编写魔数校验与损坏包单元测试（截断文件、坏长度字段）
 
-- [ ] 4. 实现协议解析栈（Requirement 3 AC2）
+- [x] 4. 实现协议解析栈（Requirement 3 AC2）
   - 4.1 实现 Ethernet/IPv4/IPv6/TCP/UDP/ICMP/ARP 分层解析，产出分层字段结构
   - 4.2 实现 DNS 解析与 DNS 查询事件提取（域名、类型、长度、应答数）
   - 4.3 实现 TCP 会话内 HTTP 请求/响应提取（请求行、Host、Path、Query、Content-Length）
   - 4.4* 编写协议解析单元测试（合成二进制报文断言分层字段）
 
-- [ ] 5. 实现会话聚合与统计（Requirement 6，design.md P2/P4）
+- [x] 5. 实现会话聚合与统计（Requirement 6，design.md P2/P4）
   - 5.1 实现五元组流表：双向流量归并到同一会话、包/字节计数、首末时间戳
   - 5.2 实现统计聚合器：协议分布、时间分桶趋势、Top N 会话/源/目标
   - 5.3* 编写属性测试验证 P2（每个包归属唯一会话）与 P4（overview 与索引聚合一致）
