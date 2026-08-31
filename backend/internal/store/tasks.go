@@ -1,0 +1,125 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
+
+func (s *Store) CreateTask(ctx context.Context, t Task) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO tasks (id, filename, size_bytes, upload_time, status, progress, stage)
+		 VALUES (?, ?, ?, ?, ?, 0, 'queued')`,
+		t.ID, t.Filename, t.SizeBytes, t.UploadTime, string(StatusQueued))
+	return err
+}
+
+func (s *Store) GetTask(ctx context.Context, id string) (Task, error) {
+	row := s.db.QueryRowContext(ctx,
+		`SELECT id, filename, size_bytes, upload_time, status, progress, stage,
+		        packet_total, packet_skipped, parse_duration_ms, error_message
+		 FROM tasks WHERE id = ?`, id)
+	var t Task
+	var status string
+	err := row.Scan(&t.ID, &t.Filename, &t.SizeBytes, &t.UploadTime, &status,
+		&t.Progress, &t.Stage, &t.PacketTotal, &t.PacketSkipped,
+		&t.ParseDurationMs, &t.ErrorMessage)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Task{}, ErrNotFound
+	}
+	if err != nil {
+		return Task{}, err
+	}
+	t.Status = TaskStatus(status)
+	return t, nil
+}
+
+func (s *Store) ListTasks(ctx context.Context) ([]Task, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, filename, size_bytes, upload_time, status, progress, stage,
+		        packet_total, packet_skipped, parse_duration_ms, error_message
+		 FROM tasks ORDER BY upload_time DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Task
+	for rows.Next() {
+		var t Task
+		var status string
+		if err := rows.Scan(&t.ID, &t.Filename, &t.SizeBytes, &t.UploadTime, &status,
+			&t.Progress, &t.Stage, &t.PacketTotal, &t.PacketSkipped,
+			&t.ParseDurationMs, &t.ErrorMessage); err != nil {
+			return nil, err
+		}
+		t.Status = TaskStatus(status)
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UpdateTaskProgress(ctx context.Context, id string, progress float64, stage string) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE tasks SET progress = ?, stage = ?, status = ? WHERE id = ?`,
+		progress, stage, string(StatusRunning), id)
+	return err
+}
+
+func (s *Store) FinishTask(ctx context.Context, id string, packetTotal, packetSkipped, durationMs int64) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE tasks SET status = ?, progress = 1, stage = 'done',
+		        packet_total = ?, packet_skipped = ?, parse_duration_ms = ?
+		 WHERE id = ?`,
+		string(StatusCompleted), packetTotal, packetSkipped, durationMs, id)
+	if err != nil {
+		return err
+	}
+	return requireAffected(res)
+}
+
+func (s *Store) FailTask(ctx context.Context, id string, msg string) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE tasks SET status = ?, error_message = ? WHERE id = ?`,
+		string(StatusFailed), msg, id)
+	if err != nil {
+		return err
+	}
+	return requireAffected(res)
+}
+
+func requireAffected(res sql.Result) error {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) DeleteTask(ctx context.Context, id string) error {
+	for _, stmt := range []string{
+		`DELETE FROM packet_index WHERE task_id = ?`,
+		`DELETE FROM flows WHERE task_id = ?`,
+		`DELETE FROM http_events WHERE task_id = ?`,
+		`DELETE FROM dns_events WHERE task_id = ?`,
+		`DELETE FROM arp_events WHERE task_id = ?`,
+		`DELETE FROM alert_events WHERE task_id = ?`,
+		`DELETE FROM alerts WHERE task_id = ?`,
+		`DELETE FROM tasks WHERE id = ?`,
+	} {
+		if _, err := s.db.ExecContext(ctx, stmt, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) CountRunningTasks(ctx context.Context) (int64, error) {
+	var n int64
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM tasks WHERE status IN (?, ?)`,
+		string(StatusQueued), string(StatusRunning)).Scan(&n)
+	return n, err
+}

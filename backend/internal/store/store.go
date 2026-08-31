@@ -1,0 +1,146 @@
+package store
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+
+	_ "modernc.org/sqlite"
+)
+
+var ErrNotFound = errors.New("record not found")
+
+var schema = `
+CREATE TABLE IF NOT EXISTS tasks (
+  id TEXT PRIMARY KEY,
+  filename TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  upload_time INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  progress REAL NOT NULL DEFAULT 0,
+  stage TEXT NOT NULL DEFAULT '',
+  packet_total INTEGER NOT NULL DEFAULT 0,
+  packet_skipped INTEGER NOT NULL DEFAULT 0,
+  parse_duration_ms INTEGER NOT NULL DEFAULT 0,
+  error_message TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS packet_index (
+  task_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  ts_offset_us INTEGER NOT NULL,
+  src_ip BLOB NOT NULL,
+  dst_ip BLOB NOT NULL,
+  src_port INTEGER NOT NULL,
+  dst_port INTEGER NOT NULL,
+  proto INTEGER NOT NULL,
+  length INTEGER NOT NULL,
+  flow_id INTEGER NOT NULL,
+  file_offset INTEGER NOT NULL,
+  PRIMARY KEY (task_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_packet_task_flow ON packet_index(task_id, flow_id);
+CREATE INDEX IF NOT EXISTS idx_packet_task_proto ON packet_index(task_id, proto);
+
+CREATE TABLE IF NOT EXISTS flows (
+  task_id TEXT NOT NULL,
+  flow_id INTEGER NOT NULL,
+  key_hash INTEGER NOT NULL,
+  src_ip TEXT NOT NULL,
+  dst_ip TEXT NOT NULL,
+  src_port INTEGER NOT NULL,
+  dst_port INTEGER NOT NULL,
+  proto INTEGER NOT NULL,
+  pkt_count INTEGER NOT NULL,
+  byte_count INTEGER NOT NULL,
+  first_ts INTEGER NOT NULL,
+  last_ts INTEGER NOT NULL,
+  PRIMARY KEY (task_id, flow_id)
+);
+
+CREATE TABLE IF NOT EXISTS http_events (
+  task_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  flow_id INTEGER NOT NULL,
+  method TEXT NOT NULL,
+  host TEXT NOT NULL,
+  path TEXT NOT NULL,
+  query TEXT NOT NULL,
+  req_len INTEGER NOT NULL,
+  status_code INTEGER NOT NULL,
+  resp_len INTEGER NOT NULL,
+  ts_offset_us INTEGER NOT NULL,
+  PRIMARY KEY (task_id, seq, flow_id)
+);
+CREATE INDEX IF NOT EXISTS idx_http_task ON http_events(task_id);
+
+CREATE TABLE IF NOT EXISTS dns_events (
+  task_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  flow_id INTEGER NOT NULL,
+  query_name TEXT NOT NULL,
+  query_type INTEGER NOT NULL,
+  query_len INTEGER NOT NULL,
+  answer_count INTEGER NOT NULL,
+  ts_offset_us INTEGER NOT NULL,
+  PRIMARY KEY (task_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_dns_task ON dns_events(task_id);
+
+CREATE TABLE IF NOT EXISTS arp_events (
+  task_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  op INTEGER NOT NULL,
+  sender_mac TEXT NOT NULL,
+  sender_ip TEXT NOT NULL,
+  ts_offset_us INTEGER NOT NULL,
+  PRIMARY KEY (task_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_arp_task ON arp_events(task_id);
+
+CREATE TABLE IF NOT EXISTS alerts (
+  task_id TEXT NOT NULL,
+  alert_id INTEGER NOT NULL,
+  rule_name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  first_ts INTEGER NOT NULL,
+  last_ts INTEGER NOT NULL,
+  entities TEXT NOT NULL,
+  event_count INTEGER NOT NULL,
+  evidence TEXT NOT NULL,
+  PRIMARY KEY (task_id, alert_id)
+);
+CREATE INDEX IF NOT EXISTS idx_alerts_task ON alerts(task_id, category, severity);
+
+CREATE TABLE IF NOT EXISTS alert_events (
+  task_id TEXT NOT NULL,
+  alert_id INTEGER NOT NULL,
+  seq INTEGER NOT NULL,
+  ts_offset_us INTEGER NOT NULL,
+  detail TEXT NOT NULL,
+  PRIMARY KEY (task_id, alert_id, seq)
+);
+`
+
+type Store struct {
+	db *sql.DB
+}
+
+func Open(path string) (*Store, error) {
+	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)", path)
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("open sqlite: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("init schema: %w", err)
+	}
+	return &Store{db: db}, nil
+}
+
+func (s *Store) Close() error {
+	return s.db.Close()
+}
