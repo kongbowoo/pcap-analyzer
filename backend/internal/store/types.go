@@ -37,17 +37,17 @@ type PacketRow struct {
 }
 
 type FlowRow struct {
-	FlowID    int64
-	KeyHash   uint64
-	SrcIP     string
-	DstIP     string
-	SrcPort   uint16
-	DstPort   uint16
-	Proto     uint8
-	PktCount  int64
-	ByteCount int64
-	FirstTsUs int64
-	LastTsUs  int64
+	FlowID    int64  `json:"flow_id"`
+	KeyHash   uint64 `json:"-"`
+	SrcIP     string `json:"src_ip"`
+	DstIP     string `json:"dst_ip"`
+	SrcPort   uint16 `json:"src_port"`
+	DstPort   uint16 `json:"dst_port"`
+	Proto     uint8  `json:"proto"`
+	PktCount  int64  `json:"pkt_count"`
+	ByteCount int64  `json:"byte_count"`
+	FirstTsUs int64  `json:"first_ts_us"`
+	LastTsUs  int64  `json:"last_ts_us"`
 }
 
 type HTTPEventRow struct {
