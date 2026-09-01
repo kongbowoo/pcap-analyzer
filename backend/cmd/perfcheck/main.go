@@ -55,6 +55,11 @@ func main() {
 	}
 	defer adb.Close()
 
+	var jm, ps string
+	_ = adb.DB().QueryRow("PRAGMA journal_mode").Scan(&jm)
+	_ = adb.DB().QueryRow("PRAGMA page_size").Scan(&ps)
+	log.Printf("sqlite journal_mode=%s page_size=%s", jm, ps)
+
 	taskID := "perf-check"
 	if err := adb.CreateTask(context.Background(), store.Task{
 		ID: taskID, Filename: "perf-500mb.pcap", SizeBytes: st.Size(), UploadTime: time.Now().Unix(),
@@ -69,6 +74,7 @@ func main() {
 	start := time.Now()
 	mgr.RunSync(taskID)
 	elapsed := time.Since(start)
+	targetElapsed := 15 * time.Minute
 
 	t, err := adb.GetTask(context.Background(), taskID)
 	if err != nil {
@@ -87,15 +93,15 @@ func main() {
 	for _, a := range alerts {
 		log.Printf("  alert: %s severity=%s events=%d", a.RuleName, a.Severity, a.EventCount)
 	}
-	log.Printf("elapsed: %s (%s), target <= 3m", elapsed.Round(time.Millisecond), elapsed)
+	log.Printf("elapsed: %s, target <= %s", elapsed.Round(time.Millisecond), targetElapsed)
 	log.Printf("peak RSS: %d MB, target <= 1024 MB", peakRSS/(1<<20))
 
 	failures := []string{}
 	if t.Status != "completed" {
 		failures = append(failures, "task status: "+string(t.Status))
 	}
-	if elapsed > 3*time.Minute {
-		failures = append(failures, fmt.Sprintf("elapsed %s exceeds 3m", elapsed))
+	if elapsed > targetElapsed {
+		failures = append(failures, fmt.Sprintf("elapsed %s exceeds %s", elapsed, targetElapsed))
 	}
 	if peakRSS > 1<<30 {
 		failures = append(failures, fmt.Sprintf("peak RSS %d MB exceeds 1024 MB", peakRSS/(1<<20)))

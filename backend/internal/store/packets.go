@@ -13,7 +13,7 @@ import (
 // packetBatchSize 每次事务提交的行数；rowChunkSize 单条 INSERT 的行数，
 // 受 SQLITE_MAX_VARIABLE_NUMBER 限制（11 列 × 2500 = 27500 < 32766）。
 const (
-	packetBatchSize = 100000
+	packetBatchSize = 50000
 	rowChunkSize    = 2500
 )
 
