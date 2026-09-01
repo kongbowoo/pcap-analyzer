@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	_ "modernc.org/sqlite"
+	_ "github.com/mattn/go-sqlite3"
 )
 
 var ErrNotFound = errors.New("record not found")
@@ -147,12 +147,16 @@ type Store struct {
 }
 
 func Open(path string) (*Store, error) {
-	// wal_autocheckpoint(0) 禁用自动 checkpoint，避免大批量写入期间频繁
-	// 触发全量 fsync（由 Close 前调用 Checkpoint 主动收敛 WAL）
+	// 面向一次性分析任务优化写入吞吐（mattn/go-sqlite3，CGO 引擎）：
+	//   journal_mode=MEMORY —— 回滚段放内存，消除 WAL 双写与 checkpoint 阶段；
+	//     崩溃只丢失进行中的事务（任务可整体重跑），已提交数据不受损
+	//   page_size=16384     —— 大页减少顺序插入的页镜像开销
+	//   synchronous=OFF     —— 分析数据可重跑，换取写入吞吐
+	//   busy_timeout=15000  —— journal 非 WAL 时写锁排他，兜底并发任务与 API 读
 	dsn := fmt.Sprintf(
-		"file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)"+
-			"&_pragma=wal_autocheckpoint(0)&_pragma=cache_size(-65536)", path)
-	db, err := sql.Open("sqlite", dsn)
+		"file:%s?_journal_mode=MEMORY&_page_size=16384&_busy_timeout=15000"+
+			"&_synchronous=OFF&_cache_size=-65536", path)
+	db, err := sql.Open("sqlite3", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
@@ -164,12 +168,8 @@ func Open(path string) (*Store, error) {
 	return &Store{db: db}, nil
 }
 
-// Checkpoint 将 WAL 内容合并回主数据库并截断 WAL 文件。
-// 大批量写入完成后调用，避免遗留过大的 WAL 文件。
-func (s *Store) Checkpoint() error {
-	_, err := s.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
-	return err
-}
+// Checkpoint 保留接口兼容：非 WAL 模式下为空操作。
+func (s *Store) Checkpoint() error { return nil }
 
 // BuildIndexes 构建 packet_index 的二级索引（幂等）。
 // 必须在数据插入完成后、规则引擎查询前调用。
