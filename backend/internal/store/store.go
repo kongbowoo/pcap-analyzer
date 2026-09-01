@@ -39,8 +39,6 @@ CREATE TABLE IF NOT EXISTS packet_index (
   file_offset INTEGER NOT NULL,
   PRIMARY KEY (task_id, seq)
 );
-CREATE INDEX IF NOT EXISTS idx_packet_task_flow ON packet_index(task_id, flow_id);
-CREATE INDEX IF NOT EXISTS idx_packet_task_proto ON packet_index(task_id, proto);
 
 CREATE TABLE IF NOT EXISTS flows (
   task_id TEXT NOT NULL,
@@ -137,12 +135,23 @@ CREATE TABLE IF NOT EXISTS alert_events (
 );
 `
 
+// deferredIndexes 包含 packet_index 的二级索引。大文件插入期间逐行维护
+// 索引会造成数倍写放大，因此分析管线在数据落库完成后统一批量构建。
+var deferredIndexes = `
+CREATE INDEX IF NOT EXISTS idx_packet_task_flow ON packet_index(task_id, flow_id);
+CREATE INDEX IF NOT EXISTS idx_packet_task_proto ON packet_index(task_id, proto);
+`
+
 type Store struct {
 	db *sql.DB
 }
 
 func Open(path string) (*Store, error) {
-	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)", path)
+	// wal_autocheckpoint(0) 禁用自动 checkpoint，避免大批量写入期间频繁
+	// 触发全量 fsync（由 Close 前调用 Checkpoint 主动收敛 WAL）
+	dsn := fmt.Sprintf(
+		"file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)"+
+			"&_pragma=wal_autocheckpoint(0)&_pragma=cache_size(-65536)", path)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
@@ -153,6 +162,20 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("init schema: %w", err)
 	}
 	return &Store{db: db}, nil
+}
+
+// Checkpoint 将 WAL 内容合并回主数据库并截断 WAL 文件。
+// 大批量写入完成后调用，避免遗留过大的 WAL 文件。
+func (s *Store) Checkpoint() error {
+	_, err := s.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
+	return err
+}
+
+// BuildIndexes 构建 packet_index 的二级索引（幂等）。
+// 必须在数据插入完成后、规则引擎查询前调用。
+func (s *Store) BuildIndexes() error {
+	_, err := s.db.Exec(deferredIndexes)
+	return err
 }
 
 func (s *Store) Close() error {

@@ -24,7 +24,7 @@ func ipBytes(ip net.IP) []byte {
 }
 
 const (
-	packetFlushSize  = 10000
+	packetFlushSize  = 50000
 	progressInterval = 50000
 )
 
@@ -173,6 +173,19 @@ func (m *Manager) run(taskID string) {
 	}
 	if err := m.st.InsertFlowsBatch(ctx, taskID, collector.Snapshot()); err != nil {
 		fail(err)
+		return
+	}
+
+	m.st.UpdateTaskProgress(ctx, taskID, 0.78, "indexing")
+
+	// 数据全部落库后批量构建二级索引并收敛 WAL，
+	// 避免逐行插入期间数百倍于数据量的索引写放大
+	if err := m.st.BuildIndexes(); err != nil {
+		fail(fmt.Errorf("build indexes: %w", err))
+		return
+	}
+	if err := m.st.Checkpoint(); err != nil {
+		fail(fmt.Errorf("wal checkpoint: %w", err))
 		return
 	}
 
