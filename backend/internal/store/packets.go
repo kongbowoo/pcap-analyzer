@@ -10,7 +10,12 @@ import (
 	"strings"
 )
 
-const packetBatchSize = 2000
+// packetBatchSize 每次事务提交的行数；rowChunkSize 单条 INSERT 的行数，
+// 受 SQLITE_MAX_VARIABLE_NUMBER 限制（11 列 × 2500 = 27500 < 32766）。
+const (
+	packetBatchSize = 100000
+	rowChunkSize    = 2500
+)
 
 func (s *Store) InsertPacketsBatch(ctx context.Context, taskID string, rows []PacketRow) error {
 	if len(rows) == 0 {
@@ -24,21 +29,37 @@ func (s *Store) InsertPacketsBatch(ctx context.Context, taskID string, rows []Pa
 			end = len(rows)
 		}
 		batch := rows[i:end]
-		sb.Reset()
-		sb.WriteString(`INSERT INTO packet_index
-			(task_id, seq, ts_offset_us, src_ip, dst_ip, src_port, dst_port, proto, length, flow_id, file_offset)
-			VALUES `)
-		args = args[:0]
-		for j, p := range batch {
-			if j > 0 {
-				sb.WriteByte(',')
-			}
-			sb.WriteString("(?,?,?,?,?,?,?,?,?,?,?)")
-			args = append(args, taskID, p.Seq, p.TsOffsetUs, p.SrcIP, p.DstIP,
-				p.SrcPort, p.DstPort, p.Proto, p.Length, p.FlowID, p.FileOffset)
+		// 一个事务覆盖整批，事务内分多条 INSERT 避开变量数上限
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
 		}
-		if _, err := s.db.ExecContext(ctx, sb.String(), args...); err != nil {
-			return fmt.Errorf("insert packet batch: %w", err)
+		for k := 0; k < len(batch); k += rowChunkSize {
+			chunkEnd := k + rowChunkSize
+			if chunkEnd > len(batch) {
+				chunkEnd = len(batch)
+			}
+			chunk := batch[k:chunkEnd]
+			sb.Reset()
+			sb.WriteString(`INSERT INTO packet_index
+				(task_id, seq, ts_offset_us, src_ip, dst_ip, src_port, dst_port, proto, length, flow_id, file_offset)
+				VALUES `)
+			args = args[:0]
+			for j, p := range chunk {
+				if j > 0 {
+					sb.WriteByte(',')
+				}
+				sb.WriteString("(?,?,?,?,?,?,?,?,?,?,?)")
+				args = append(args, taskID, p.Seq, p.TsOffsetUs, p.SrcIP, p.DstIP,
+					p.SrcPort, p.DstPort, p.Proto, p.Length, p.FlowID, p.FileOffset)
+			}
+			if _, err := tx.ExecContext(ctx, sb.String(), args...); err != nil {
+				tx.Rollback()
+				return fmt.Errorf("insert packet batch: %w", err)
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit packet batch: %w", err)
 		}
 	}
 	return nil
