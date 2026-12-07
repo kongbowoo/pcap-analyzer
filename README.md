@@ -1,16 +1,13 @@
 # pcap-analyzer
 
-[简体中文](README.zh-CN.md) | [English](README.en.md)
+[English](README.en.md) · [简体中文](README.zh-CN.md)
 
-离线 PCAP/PCAPNG 流量分析与攻击检测工具。请选择语言查看完整说明：
+Offline PCAP/PCAPNG traffic analysis and attack detection tool.
 
-- [简体中文文档](README.zh-CN.md)
-- [English documentation](README.en.md)
+## Architecture / 架构
 
-## 架构文档 / Architecture
-
-- [架构设计（简体中文）](docs/architecture/zh-CN.md)
 - [Architecture (English)](docs/architecture/en.md)
+- [架构设计（简体中文）](docs/architecture/zh-CN.md)
 
 ## Architecture preview
 
