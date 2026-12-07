@@ -115,8 +115,9 @@ sequenceDiagram
 
 ### P0：稳固应用边界
 
-- 引入集中式配置结构，统一管理监听地址、数据目录、并发数、上传上限和数据库参数，并在启动时校验。
-- 将依赖组装从 main 提取为应用初始化函数，便于测试和复用。
+- **已实现**：`internal/config` 集中读取并校验 `SERVER_ADDR`、`DATA_DIR`、`MAX_RUNNING_TASKS`；`internal/app` 负责依赖组装和存储生命周期。
+- **已实现**：`cmd/server/main.go` 已精简为配置加载、应用初始化和 HTTP 服务启动。
+- **待完善**：将上传上限、数据库 durability 参数纳入配置，并为应用初始化补充独立测试。
 - 为任务定义明确的状态转换与取消语义，避免后台任务依赖已结束的请求上下文，也避免永久使用不可取消的 context.Background()。
 - 统一错误类型和结构化日志字段，例如 task_id、stage、error_code。
 
@@ -153,7 +154,7 @@ backend/
     ├── config/          # 配置读取与校验
     ├── api/             # HTTP transport / DTO
     ├── task/            # 任务用例与状态机
-    ├── pipeline/        # 阶段编排与背压
+    ├── pipeline/        # 分析流水线执行
     ├── pcap/            # 文件格式与帧源
     ├── proto/           # 协议解码
     ├── flow/            # 会话与事件建模
