@@ -115,8 +115,9 @@ These are incremental recommendations; they are not claims that every capability
 
 ### P0: Strengthen application boundaries
 
-- Introduce validated configuration for listen address, data directory, concurrency, upload limits, and database settings.
-- Move dependency wiring out of main into an application initializer for reuse in tests and future entry points.
+- **Implemented**: `internal/config` loads and validates `SERVER_ADDR`, `DATA_DIR`, and `MAX_RUNNING_TASKS`; `internal/app` owns dependency wiring and storage lifecycle.
+- **Implemented**: `cmd/server/main.go` now only loads configuration, initializes the app, and starts the HTTP server.
+- **Remaining**: move upload limits and SQLite durability settings into configuration, and add focused app-initialization tests.
 - Define task state transitions and cancellation semantics. Avoid tying background work to a completed request context, and avoid unconditionally using non-cancellable context.Background().
 - Standardize typed errors and structured log fields such as task_id, stage, and error_code.
 
@@ -153,7 +154,7 @@ backend/
     ├── config/          # Configuration loading and validation
     ├── api/             # HTTP transport / DTOs
     ├── task/            # Use cases and state machine
-    ├── pipeline/        # Stage orchestration and backpressure
+    ├── pipeline/        # Analysis pipeline execution
     ├── pcap/            # Capture format and frame source
     ├── proto/           # Protocol decoding
     ├── flow/            # Flow and event modeling
