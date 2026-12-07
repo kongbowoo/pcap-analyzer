@@ -46,6 +46,7 @@ func (m *Manager) Launch(taskID string) {
 	running, err := m.st.CountRunningTasks(context.Background())
 	if err != nil {
 		log.Printf("count running tasks before launch %s: %v", taskID, err)
+		go m.st.FailTask(context.Background(), taskID, "unable to check running task limit")
 		return
 	}
 	if running >= m.maxRun {
