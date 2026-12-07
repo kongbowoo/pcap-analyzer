@@ -129,8 +129,11 @@ pcap-analyzer/
 │   ├── cmd/server/       # Server entry point
 │   ├── cmd/perfcheck/    # Performance benchmark
 │   └── internal/
+│       ├── app/          # Application initialization and wiring
+│       ├── config/       # Environment configuration and validation
 │       ├── api/          # HTTP API and request adaptation
-│       ├── task/         # Task lifecycle and pipeline orchestration
+│       ├── task/         # Task lifecycle and async scheduling
+│       ├── pipeline/     # Capture analysis pipeline execution
 │       ├── pcap/         # PCAP/PCAPNG frame reader
 │       ├── proto/        # Protocol decoding
 │       ├── flow/         # Flow aggregation and event extraction
