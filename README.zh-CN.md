@@ -139,9 +139,9 @@ pcap-analyzer/
 │       └── store/        # SQLite 持久化
 ├── frontend/
 │   └── src/
-│       ├── api/          # API 客户端
-│       ├── components/   # 可复用 UI 组件
-│       └── views/        # 任务、数据包、会话、告警、报告视图
+│       ├── api.ts        # 类型化 API 客户端
+│       ├── views/        # 任务、数据包、会话、告警、报告视图
+│       └── style.css     # 全局样式
 └── docs/architecture/   # 中英文架构文档
 ~~~
 
