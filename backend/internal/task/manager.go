@@ -12,7 +12,6 @@ import (
 // Manager owns task scheduling and lifecycle. Packet processing is delegated to pipeline.Runner.
 type Manager struct {
 	st      *store.Store
-	dataDir string
 	maxRun  int64
 	mu      sync.Mutex
 	runner  *pipeline.Runner
@@ -20,7 +19,7 @@ type Manager struct {
 
 func NewManager(st *store.Store, dataDir string, maxRunning int64) *Manager {
 	return &Manager{
-		st: st, dataDir: dataDir, maxRun: maxRunning,
+		st: st, maxRun: maxRunning,
 		runner: pipeline.NewRunner(st, dataDir, nil),
 	}
 }
