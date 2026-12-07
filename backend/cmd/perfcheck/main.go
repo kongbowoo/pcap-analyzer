@@ -1,7 +1,7 @@
 package main
 
 // perfcheck 生成约 500MB 的合成 pcap 并走完整解析 + 规则管线，
-// 验证性能目标：解析 ≤ 3 分钟、峰值内存 ≤ 1GB。
+// 验证性能目标：解析与检测 ≤ 15 分钟、峰值内存 ≤ 1GB。
 // 输出文件与数据库写入 /tmp/opencode/perfcheck-data/，由使用者自行清理。
 
 import (
