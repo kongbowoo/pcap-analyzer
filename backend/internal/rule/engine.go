@@ -33,7 +33,7 @@ type AlertResult struct {
 	Evidence Evidence
 }
 
-// Engine 组装规则集并执行，实现 task.AlertEngine 接口。
+// Engine 组装规则集并执行，实现分析流水线使用的告警引擎契约。
 type Engine struct {
 	params Params
 }
