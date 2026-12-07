@@ -139,9 +139,9 @@ pcap-analyzer/
 │       └── store/        # SQLite persistence
 ├── frontend/
 │   └── src/
-│       ├── api/          # API client
-│       ├── components/   # Reusable UI components
-│       └── views/        # Task, packet, flow, alert, and report views
+│       ├── api.ts        # Typed API client
+│       ├── views/        # Task, packet, flow, alert, and report views
+│       └── style.css     # Global styles
 └── docs/architecture/   # Architecture docs in Chinese and English
 ~~~
 
