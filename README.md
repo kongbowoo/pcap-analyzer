@@ -1,5 +1,7 @@
 # pcap-analyzer
 
+[简体中文](README.md) · [English](README.en.md)
+
 面向离线 PCAP/PCAPNG 文件的流量分析与攻击检测工具，支持流式解析、双向会话聚合、协议与统计分析、9 类攻击特征检测，以及带证据包回溯的 HTML/JSON 报告。
 
 ## 功能特性
@@ -31,7 +33,7 @@ flowchart TB
   REPORT --> FE
 ~~~
 
-详细模块边界、数据流、扩展点与架构演进建议见 [架构设计](docs/architecture/zh-CN.md)。
+详细模块边界、数据流、扩展点与架构演进建议见 [架构设计（简体中文）](docs/architecture/zh-CN.md) · [Architecture (English)](docs/architecture/en.md)。
 
 ## 快速开始
 
