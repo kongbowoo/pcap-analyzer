@@ -1,6 +1,6 @@
 # pcap-analyzer
 
-[简体中文](README.zh-CN.md) · [English](README.en.md)
+[简体中文](README.md) · [English](README.en.md)
 
 An offline network traffic analysis and threat-detection tool for PCAP/PCAPNG files. It provides streaming packet parsing, bidirectional flow aggregation, protocol/statistical analysis, nine categories of detection rules, packet-level evidence tracing, and HTML/JSON reports.
 
@@ -33,7 +33,7 @@ flowchart TB
   REPORT --> FE
 ~~~
 
-See [Architecture (English)](docs/architecture/en.md) / [架构设计（中文）](docs/architecture/zh-CN.md) for module boundaries, data flow, extension points, and evolution guidance.
+See [Architecture (English)](docs/architecture/en.md) · [架构设计（简体中文）](docs/architecture/zh-CN.md) for module boundaries, data flow, extension points, and evolution guidance.
 
 ## Quick start
 
@@ -151,7 +151,3 @@ This tree illustrates responsibility boundaries; consult the repository for the 
 
 PCAP files may contain identifiers, request parameters, cookies, or other sensitive information. Only analyze data you are authorized to handle, and protect the upload directory and SQLite database. For production deployments, add authentication, access control, upload limits, and HTTPS at an API gateway or reverse proxy.
 
-## Languages
-
-- [简体中文](README.zh-CN.md)
-- [English](README.en.md)
