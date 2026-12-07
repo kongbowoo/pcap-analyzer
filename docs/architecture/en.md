@@ -57,8 +57,8 @@ flowchart TB
 
 | Module | Responsibilities | Should not own |
 |---|---|---|
-| api | Routing, validation, HTTP status codes, DTOs/responses | PCAP parsing or detection rules |
-| task | Task lifecycle, concurrency limits, progress, orchestration | Protocol decoding details or SQL rule logic |
+| app | Dependency wiring, HTTP handler construction, storage lifecycle | Protocol decoding or rule implementation |\n| config | Environment loading, process defaults, and validation | Business state or persistence operations |\n| api | Routing, validation, HTTP status codes, DTOs/responses | PCAP parsing or detection rules |
+| task | Task lifecycle, concurrency limits, and asynchronous scheduling | Protocol decoding details or packet processing |\n| pipeline | Frame parsing, aggregation, batch persistence, index building, and rule-stage orchestration | HTTP routing and request validation |
 | pcap | PCAP/PCAPNG detection, frame reading, offset lookup | Flow analytics or alert policy |
 | proto | Link, network, transport, and application protocol decoding | Database access |
 | flow | Bidirectional flow normalization, counters, event extraction | HTTP routing or report rendering |
@@ -119,7 +119,7 @@ These are incremental recommendations; they are not claims that every capability
 
 ### P1: Make the pipeline extensible
 
-- Define stage boundaries such as FrameSource → Decoder → Enricher/Aggregator → BatchSink → Detector.
+- **First step implemented**: `internal/pipeline.Runner` now owns frame reading, decoding, aggregation, batch persistence, index building, and rule execution outside `task.Manager`.\n- **Remaining**: split Runner into explicit FrameSource → Decoder → Enricher/Aggregator → BatchSink → Detector interfaces, then add bounded queues and backpressure.
 - Inject rule sets and parameters through configuration; keep rules independent of HTTP.
 - Add bounded buffers and backpressure for large event collections.
 - Define timeout, cancellation, and stage-duration metrics for rule execution.
