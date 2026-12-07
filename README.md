@@ -129,8 +129,11 @@ pcap-analyzer/
 │   ├── cmd/server/       # 服务启动入口
 │   ├── cmd/perfcheck/    # 性能基准工具
 │   └── internal/
+│       ├── app/          # 应用初始化与依赖组装
+│       ├── config/       # 环境配置读取与校验
 │       ├── api/          # HTTP API 与请求适配
-│       ├── task/         # 任务生命周期与流水线编排
+│       ├── task/         # 任务生命周期与异步调度
+│       ├── pipeline/     # 抓包分析流水线执行
 │       ├── pcap/         # PCAP/PCAPNG 帧读取
 │       ├── proto/        # 协议解码
 │       ├── flow/         # 会话聚合与事件提取
