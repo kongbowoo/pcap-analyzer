@@ -57,8 +57,8 @@ flowchart TB
 
 | 模块 | 主要职责 | 不应承担的职责 |
 |---|---|---|
-| api | 路由、参数校验、HTTP 状态码、DTO/响应 | 直接解析 PCAP 或实现检测规则 |
-| task | 任务生命周期、并发限制、阶段进度、流水线编排 | 维护协议解析细节或拼接 SQL 规则 |
+| app | 依赖组装、HTTP Handler 构建、存储生命周期 | 具体协议解析或规则实现 |\n| config | 环境变量读取、进程配置默认值与校验 | 业务状态与持久化操作 |\n| api | 路由、参数校验、HTTP 状态码、DTO/响应 | 直接解析 PCAP 或实现检测规则 |
+| task | 任务生命周期、并发限制、异步调度 | 维护协议解析细节或执行数据面处理 |\n| pipeline | 逐包解析、聚合、批量持久化、索引构建与规则阶段编排 | HTTP 路由和任务入口参数校验 |
 | pcap | PCAP/PCAPNG 格式识别、帧读取、偏移定位 | 会话统计与告警策略 |
 | proto | 链路层/网络层/传输层及应用层字段解码 | 数据库访问 |
 | flow | 双向流归一化、会话统计、事件抽取 | HTTP 路由与报告渲染 |
@@ -119,7 +119,7 @@ sequenceDiagram
 
 ### P1：流水线可扩展
 
-- 定义明确阶段接口：FrameSource → Decoder → Enricher/Aggregator → BatchSink → Detector。
+- **已实现第一步**：新增 `internal/pipeline.Runner`，从 `task.Manager` 中抽离逐包读取、解码、聚合、批量落库、索引和规则执行。\n- **待完善**：将 Runner 内部进一步拆成 FrameSource → Decoder → Enricher/Aggregator → BatchSink → Detector 阶段接口，并加入有界队列与背压。
 - 通过配置注入规则集与参数，规则实现不依赖 HTTP 层。
 - 对大规模事件集合增加有界缓冲与背压，避免 collector 长期积累大量内存对象。
 - 为规则执行定义超时、取消和阶段耗时指标。
