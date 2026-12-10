@@ -174,6 +174,11 @@ function renderCharts() {
   if (timelineEl.value && alertItems.value.length) {
     timelineChart?.dispose()
     timelineChart = echarts.init(timelineEl.value)
+  } else {
+    timelineChart?.dispose()
+    timelineChart = undefined
+  }
+  if (timelineEl.value && alertItems.value.length) {
     const sorted = [...alertItems.value].sort((a,b) => a.first_ts_us - b.first_ts_us)
     timelineChart.setOption({
       grid: { left: 70, right: 24, top: 22, bottom: 42 },
