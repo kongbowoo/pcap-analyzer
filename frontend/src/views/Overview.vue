@@ -33,6 +33,18 @@
       </div>
     </div>
 
+    <div class="visuals" v-if="ov">
+      <div class="panel">
+        <div class="section-head"><div><h2>网络通信拓扑</h2><p class="muted">基于高流量会话构建的端点关系视图</p></div><span class="chart-tag">TOP FLOWS</span></div>
+        <div ref="topologyEl" class="chart topology-chart"></div>
+      </div>
+      <div class="panel">
+        <div class="section-head"><div><h2>安全事件时间线</h2><p class="muted">按告警首次出现时间展示检测事件</p></div><span class="chart-tag">DETECTIONS</span></div>
+        <div v-if="!alertItems.length" class="timeline-empty">当前抓包未发现可展示的安全告警</div>
+        <div v-else ref="timelineEl" class="chart"></div>
+      </div>
+    </div>
+
     <div class="tops" v-if="ov">
       <div class="panel">
         <h2>Top 会话</h2>
@@ -81,7 +93,7 @@
 <script setup lang="ts">
 import * as echarts from 'echarts'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { api, fmtBytes, fmtTs, protoName, type Overview } from '../api'
+import { api, fmtBytes, fmtTs, protoName, type Alert, type Overview } from '../api'
 
 const props = defineProps<{ taskId: string }>()
 
@@ -90,9 +102,14 @@ const taskSkipped = ref(0)
 const error = ref('')
 const trendEl = ref<HTMLElement>()
 const protoEl = ref<HTMLElement>()
+const topologyEl = ref<HTMLElement>()
+const timelineEl = ref<HTMLElement>()
+const alertItems = ref<Alert[]>([])
 
 let trendChart: echarts.ECharts | undefined
 let protoChart: echarts.ECharts | undefined
+let topologyChart: echarts.ECharts | undefined
+let timelineChart: echarts.ECharts | undefined
 
 const duration = computed(() => {
   if (!ov.value || ov.value.last_ts_us <= ov.value.first_ts_us) return '-'
@@ -129,6 +146,45 @@ function renderCharts() {
       ],
     })
   }
+  if (topologyEl.value) {
+    topologyChart?.dispose()
+    topologyChart = echarts.init(topologyEl.value)
+    const nodes = new Map<string, { id: string; name: string; symbolSize: number; category: number }>()
+    const links = ov.value.top_flows.map(flow => {
+      for (const ip of [flow.src_ip, flow.dst_ip]) {
+        if (!nodes.has(ip)) nodes.set(ip, { id: ip, name: ip, symbolSize: 22, category: 0 })
+      }
+      const source = nodes.get(flow.src_ip)!
+      const target = nodes.get(flow.dst_ip)!
+      source.symbolSize = Math.min(48, source.symbolSize + Math.log10(flow.pkt_count + 1) * 2)
+      target.symbolSize = Math.min(48, target.symbolSize + Math.log10(flow.pkt_count + 1) * 2)
+      return { source: flow.src_ip, target: flow.dst_ip, value: flow.pkt_count, lineStyle: { width: Math.max(1, Math.min(7, Math.log10(flow.byte_count + 1))) } }
+    })
+    topologyChart.setOption({
+      tooltip: { formatter: (p: any) => p.dataType === 'edge' ? `${p.data.source} → ${p.data.target}<br/>Packets: ${p.data.value}` : p.data.name },
+      animationDuration: 500,
+      series: [{ type: 'graph', layout: 'force', roam: true, draggable: true, data: [...nodes.values()], links,
+        categories: [{ name: 'Network endpoint' }], edgeSymbol: ['none', 'arrow'], edgeSymbolSize: 8,
+        label: { show: true, color: '#cbd7ea', fontSize: 10, position: 'right' },
+        lineStyle: { color: '#6389ed', opacity: .55, curveness: .12 },
+        force: { repulsion: 260, edgeLength: [90, 180], gravity: .12 }
+      }]
+    })
+  }
+  if (timelineEl.value && alertItems.value.length) {
+    timelineChart?.dispose()
+    timelineChart = echarts.init(timelineEl.value)
+    const sorted = [...alertItems.value].sort((a,b) => a.first_ts_us - b.first_ts_us)
+    timelineChart.setOption({
+      grid: { left: 70, right: 24, top: 22, bottom: 42 },
+      tooltip: { trigger: 'item', formatter: (p: any) => `${p.data.name}<br/>${fmtTs(p.data.value[0])}<br/>Events: ${p.data.value[2]}` },
+      xAxis: { type: 'value', name: '时间 (s)', axisLabel: { color: '#91a0b7', formatter: (v: number) => fmtTs(v) }, splitLine: { lineStyle: { color: '#293951' } } },
+      yAxis: { type: 'category', data: ['低危', '中危', '高危'], axisLabel: { color: '#91a0b7' }, splitLine: { show: false } },
+      series: [{ type: 'scatter', symbolSize: (v: number[]) => Math.max(10, Math.min(34, 8 + Math.sqrt(v[2]) * 3)),
+        data: sorted.map(a => ({ name: a.rule_name, value: [a.first_ts_us, a.severity === 'high' ? '高危' : a.severity === 'medium' ? '中危' : '低危', a.event_count], itemStyle: { color: a.severity === 'high' ? '#f16c75' : a.severity === 'medium' ? '#f2b45c' : '#39c58a' } }))
+      }]
+    })
+  }
   if (protoEl.value) {
     protoChart?.dispose()
     protoChart = echarts.init(protoEl.value)
@@ -151,14 +207,17 @@ function renderCharts() {
 function onResize() {
   trendChart?.resize()
   protoChart?.resize()
+  topologyChart?.resize()
+  timelineChart?.resize()
 }
 
 async function load() {
   error.value = ''
   try {
-    const [o, t] = await Promise.all([api.overview(props.taskId), api.getTask(props.taskId)])
+    const [o, t, alerts] = await Promise.all([api.overview(props.taskId), api.getTask(props.taskId), api.alerts(props.taskId)])
     ov.value = o
     taskSkipped.value = t.packet_skipped
+    alertItems.value = alerts.items
     renderCharts()
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
@@ -174,6 +233,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
   trendChart?.dispose()
   protoChart?.dispose()
+  topologyChart?.dispose()
+  timelineChart?.dispose()
 })
 </script>
 
@@ -188,8 +249,14 @@ onBeforeUnmount(() => {
 .card .value { font-size: 1.7rem; font-weight: 600; margin: 0.2rem 0; font-variant-numeric: tabular-nums; }
 .charts { display: grid; grid-template-columns: 3fr 2fr; gap: 1rem; margin-bottom: 1.2rem; }
 .chart { height: 280px; }
+.visuals { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.2rem; }
+.section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; }
+.section-head h2 { margin-bottom: .25rem; }
+.chart-tag { color: #8fa8e9; font-size: .62rem; letter-spacing: .1em; border: 1px solid #344a70; border-radius: 999px; padding: .22rem .5rem; white-space: nowrap; }
+.topology-chart { height: 310px; }
+.timeline-empty { height: 280px; display: grid; place-items: center; color: var(--text-dim); font-size: .82rem; }
 .tops { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 @media (max-width: 900px) {
-  .charts, .tops { grid-template-columns: 1fr; }
+  .charts, .visuals, .tops { grid-template-columns: 1fr; }
 }
 </style>
