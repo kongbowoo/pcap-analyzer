@@ -1,45 +1,42 @@
 <template>
-  <div class="app">
-    <header class="topbar">
-      <div class="brand" @click="backHome">
-        <h1>pcap 抓包分析器</h1>
-        <span class="subtitle">上传 pcap / pcapng 文件，自动提取攻击特征</span>
-      </div>
-      <div v-if="currentTask" class="crumb">
-        <button class="ghost" @click="backHome">任务列表</button>
-        <span class="filename">{{ currentTask.filename }}</span>
-        <span class="badge" :class="'st-' + currentTask.status">{{ currentTask.status }}</span>
-      </div>
-    </header>
-
-    <nav v-if="currentTask" class="tabs">
-      <button
-        v-for="tab in tabs"
-        :key="tab.key"
-        class="tab"
-        :class="{ active: activeTab === tab.key }"
-        @click="activeTab = tab.key"
-      >{{ tab.label }}</button>
-    </nav>
-
-    <main class="container">
-      <TaskList
-        v-if="!currentTask"
-        @open="openTask"
-      />
-      <template v-else>
-        <Overview v-show="activeTab === 'overview'" :task-id="currentTask.id" />
-        <Packets v-show="activeTab === 'packets'" :task-id="currentTask.id" :jump-seq="jumpSeq" @clear-jump="jumpSeq = undefined" />
-        <Flows v-show="activeTab === 'flows'" :task-id="currentTask.id" />
-        <Alerts v-show="activeTab === 'alerts'" :task-id="currentTask.id" @jump-packet="jumpToPacket" />
-        <Report v-show="activeTab === 'report'" :task-id="currentTask.id" />
+  <div class="app-shell">
+    <aside class="sidebar">
+      <button class="brand" @click="backHome" aria-label="返回任务列表">
+        <span class="brand-mark">P</span><span class="brand-copy"><strong>PCAP ANALYZER</strong><small>NETWORK FORENSICS</small></span>
+      </button>
+      <div class="side-label">WORKSPACE</div>
+      <button class="side-link" :class="{ active: !currentTask }" @click="backHome"><span class="nav-icon">▦</span><span>分析任务</span></button>
+      <template v-if="currentTask">
+        <div class="side-label">TRAFFIC INSPECTION</div>
+        <button v-for="tab in tabs" :key="tab.key" class="side-link" :class="{ active: activeTab === tab.key }" @click="activeTab = tab.key">
+          <span class="nav-icon">{{ tab.icon }}</span><span>{{ tab.label }}</span>
+        </button>
       </template>
-    </main>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-footer"><span class="status-dot"></span><span>本地离线分析</span><span class="version">v0.1</span></div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-heading"><span class="eyebrow">NETWORK SECURITY / PCAP FORENSICS</span><h1>{{ currentTask ? pageTitle : '分析任务' }}</h1></div>
+        <div v-if="currentTask" class="task-context"><span class="task-file" :title="currentTask.filename">{{ currentTask.filename || currentTask.id }}</span><span class="badge" :class="'st-' + currentTask.status">{{ statusText(currentTask.status) }}</span></div>
+        <div v-else class="topbar-note"><span class="status-dot"></span> 分析工作台</div>
+      </header>
+      <main class="container">
+        <TaskList v-if="!currentTask" @open="openTask" />
+        <template v-else>
+          <div class="content-heading"><div><p class="content-kicker">{{ currentTask.filename || 'PCAP analysis task' }}</p><p class="content-description">{{ pageDescription }}</p></div><button class="ghost back-button" @click="backHome">← 返回任务</button></div>
+          <Overview v-show="activeTab === 'overview'" :task-id="currentTask.id" />
+          <Packets v-show="activeTab === 'packets'" :task-id="currentTask.id" :jump-seq="jumpSeq" @clear-jump="jumpSeq = undefined" />
+          <Flows v-show="activeTab === 'flows'" :task-id="currentTask.id" />
+          <Alerts v-show="activeTab === 'alerts'" :task-id="currentTask.id" @jump-packet="jumpToPacket" />
+          <Report v-show="activeTab === 'report'" :task-id="currentTask.id" />
+        </template>
+      </main>
+    </div>
   </div>
 </template>
-
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { api, type Task } from './api'
 import TaskList from './views/TaskList.vue'
 import Overview from './views/Overview.vue'
@@ -47,116 +44,54 @@ import Packets from './views/Packets.vue'
 import Flows from './views/Flows.vue'
 import Alerts from './views/Alerts.vue'
 import Report from './views/Report.vue'
-
 type TabKey = 'overview' | 'packets' | 'flows' | 'alerts' | 'report'
-const tabs: { key: TabKey; label: string }[] = [
-  { key: 'overview', label: '概览' },
-  { key: 'packets', label: '数据包' },
-  { key: 'flows', label: '会话' },
-  { key: 'alerts', label: '告警' },
-  { key: 'report', label: '报告' },
+const tabs: { key: TabKey; label: string; icon: string; title: string; description: string }[] = [
+  { key: 'overview', label: '流量概览', icon: '◫', title: '流量分析概览', description: '查看数据包规模、协议分布、通信趋势与重点端点。' },
+  { key: 'packets', label: '数据包检索', icon: '≋', title: '数据包检索', description: '按协议、地址和端口筛选数据包，并追踪原始报文。' },
+  { key: 'flows', label: '会话分析', icon: '⇄', title: '网络会话分析', description: '检查通信双方、传输规模与会话时间范围。' },
+  { key: 'alerts', label: '安全告警', icon: '⚑', title: '威胁检测与告警', description: '审查检测规则、风险级别和可追溯的报文证据。' },
+  { key: 'report', label: '分析报告', icon: '▤', title: '分析报告', description: '导出可归档、可共享的 HTML 或 JSON 分析结果。' },
 ]
-
 const currentTask = ref<Task | null>(null)
 const activeTab = ref<TabKey>('overview')
 const jumpSeq = ref<number | undefined>(undefined)
-
+const pageTitle = computed(() => tabs.find(t => t.key === activeTab.value)?.title ?? '流量分析')
+const pageDescription = computed(() => tabs.find(t => t.key === activeTab.value)?.description ?? '')
 let pollTimer: number | undefined
-
-function stopPolling() {
-  if (pollTimer !== undefined) {
-    clearInterval(pollTimer)
-    pollTimer = undefined
-  }
-}
-
+function statusText(status: string) { return ({ completed: '已完成', running: '分析中', queued: '排队中', failed: '失败' } as Record<string,string>)[status] ?? status }
+function stopPolling() { if (pollTimer !== undefined) { clearInterval(pollTimer); pollTimer = undefined } }
 function startPolling(id: string) {
   stopPolling()
   pollTimer = window.setInterval(async () => {
-    try {
-      const t = await api.getTask(id)
-      if (currentTask.value && currentTask.value.id === id) {
-        currentTask.value = t
-        if (t.status !== 'running' && t.status !== 'queued') stopPolling()
-      } else {
-        stopPolling()
-      }
-    } catch {
-      stopPolling()
-    }
+    try { const t = await api.getTask(id); if (currentTask.value?.id === id) { currentTask.value = t; if (t.status !== 'running' && t.status !== 'queued') stopPolling() } else stopPolling() }
+    catch { stopPolling() }
   }, 1000)
 }
-
 function openTask(id: string, status?: string) {
-  activeTab.value = 'overview'
-  jumpSeq.value = undefined
-  const known = { id, status } as Partial<Task>
-  currentTask.value = {
-    id,
-    filename: '',
-    size_bytes: 0,
-    upload_time: 0,
-    status: (status as Task['status']) ?? 'queued',
-    progress: 0,
-    stage: '',
-    packet_total: 0,
-    packet_skipped: 0,
-    parse_duration_ms: 0,
-    ...known,
-  } as Task
-  api.getTask(id).then(t => {
-    if (currentTask.value?.id === id) currentTask.value = t
-  })
+  activeTab.value = 'overview'; jumpSeq.value = undefined
+  currentTask.value = { id, filename: '', size_bytes: 0, upload_time: 0, status: (status as Task['status']) ?? 'queued', progress: 0, stage: '', packet_total: 0, packet_skipped: 0, parse_duration_ms: 0, ...({ id, status } as Partial<Task>) } as Task
+  api.getTask(id).then(t => { if (currentTask.value?.id === id) currentTask.value = t })
   if (!status || status === 'running' || status === 'queued') startPolling(id)
 }
-
-function jumpToPacket(seq: number) {
-  jumpSeq.value = seq
-  activeTab.value = 'packets'
-}
-
-function backHome() {
-  stopPolling()
-  currentTask.value = null
-}
-
+function jumpToPacket(seq: number) { jumpSeq.value = seq; activeTab.value = 'packets' }
+function backHome() { stopPolling(); currentTask.value = null }
 onBeforeUnmount(stopPolling)
 </script>
-
 <style scoped>
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.9rem 1.6rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel);
-}
-.brand { cursor: pointer; }
-.brand h1 { font-size: 1.15rem; }
-.subtitle { color: var(--text-dim); font-size: 0.8rem; }
-.crumb { display: flex; align-items: center; gap: 0.7rem; }
-.filename { font-weight: 600; }
-
-.tabs {
-  display: flex;
-  gap: 0.25rem;
-  padding: 0.5rem 1.6rem 0;
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
-}
-.tab {
-  background: transparent;
-  color: var(--text-dim);
-  border-radius: 6px 6px 0 0;
-  padding: 0.5rem 1.1rem;
-}
-.tab.active {
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-bottom-color: var(--bg);
-}
-
-.container { padding: 1.4rem 1.6rem; max-width: 1400px; margin: 0 auto; }
+.app-shell{min-height:100vh;display:flex}.sidebar{width:238px;flex:0 0 238px;min-height:100vh;display:flex;flex-direction:column;padding:1.25rem .9rem 1rem;background:#101827;border-right:1px solid #263248}
+.brand{display:flex;align-items:center;gap:.75rem;width:100%;padding:.35rem .45rem 1.65rem;text-align:left;background:transparent;border:0}.brand:hover{filter:none}
+.brand-mark{width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:linear-gradient(145deg,#4d7cff,#3156c8);color:white;font-size:1.25rem;font-weight:800;box-shadow:0 6px 18px #3767e140}
+.brand-copy{display:flex;flex-direction:column;gap:.2rem}.brand-copy strong{font-size:.78rem;letter-spacing:.08em;color:#edf3ff}.brand-copy small{font-size:.61rem;letter-spacing:.13em;color:#8292ad}
+.side-label{padding:1rem .7rem .45rem;color:#71819b;font-size:.64rem;font-weight:700;letter-spacing:.12em}
+.side-link{display:flex;align-items:center;gap:.8rem;width:100%;padding:.72rem .75rem;margin:.12rem 0;border-radius:8px;background:transparent;color:#aab7cc;text-align:left;font-size:.86rem}.side-link:hover{background:#6f91d317;filter:none}.side-link.active{background:#4c77e72b;color:#e6edff;box-shadow:inset 2px 0 #6d91ff}
+.nav-icon{width:18px;text-align:center;color:#8fa9e8;font-size:1.05rem}.sidebar-spacer{flex:1}
+.sidebar-footer{display:flex;align-items:center;gap:.5rem;padding:.9rem .65rem 0;border-top:1px solid #263248;color:#9aa8bd;font-size:.74rem}
+.status-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#36c58b;box-shadow:0 0 0 3px #36c58b1f}.version{margin-left:auto;color:#65758f;font-family:var(--mono)}
+.workspace{min-width:0;flex:1}.topbar{min-height:84px;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 2rem;background:#151e2fe0;border-bottom:1px solid var(--border)}
+.topbar-heading{display:flex;flex-direction:column;gap:.28rem}.eyebrow{color:#8194b6;font-size:.63rem;letter-spacing:.14em;font-weight:700}.topbar h1{color:#edf3ff;font-size:1.15rem}
+.topbar-note{display:flex;align-items:center;gap:.6rem;color:#9aa8bd;font-size:.78rem}.task-context{display:flex;align-items:center;gap:.8rem;min-width:0}.task-file{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c8d4e8;font-size:.8rem}
+.container{width:100%;max-width:1600px;margin:0 auto;padding:1.65rem 2rem 2.5rem}.content-heading{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1.25rem}
+.content-kicker{color:#e5edfc;font-size:.9rem;font-weight:650;margin-bottom:.28rem}.content-description{color:var(--text-dim);font-size:.78rem}.back-button{white-space:nowrap}
+@media(max-width:850px){.sidebar{width:70px;flex-basis:70px;padding-inline:.55rem}.brand{justify-content:center;padding-inline:0}.brand-copy,.side-label,.side-link span:not(.nav-icon){display:none}.side-link{justify-content:center;padding:.8rem .4rem}.sidebar-footer{justify-content:center;padding-inline:0}.sidebar-footer>span:not(.status-dot){display:none}.container{padding:1.2rem 1rem 2rem}.topbar{padding:1rem}}
+@media(max-width:560px){.sidebar{width:56px;flex-basis:56px}.topbar{min-height:72px;align-items:flex-start;flex-direction:column;gap:.5rem}.task-context{max-width:100%}.task-file{max-width:190px}.content-heading{align-items:flex-start}.back-button{padding:.4rem .55rem;font-size:.75rem}}
 </style>
