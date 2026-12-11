@@ -4,9 +4,25 @@
 
 An offline network traffic analysis and threat-detection tool for PCAP/PCAPNG files. It provides streaming packet parsing, bidirectional flow aggregation, protocol/statistical analysis, nine categories of detection rules, packet-level evidence tracing, and HTML/JSON reports.
 
+## Screenshots
+
+The screenshots show the running workbench with a synthetic PCAPNG capture.
+
+**Traffic overview** · Explore packet, byte, and flow totals alongside traffic trends, protocol distribution, network topology, and the security event timeline.
+
+![Traffic overview with traffic trends, protocol distribution, network topology, and the security event timeline](docs/screenshots/overview.png)
+
+**Packet search** · Filter by protocol, IP address, or port, then select a packet to inspect its decoded layers and raw hex dump.
+
+![Packet list and the selected packet's protocol layers and hex dump](docs/screenshots/packets.png)
+
+**Analysis tasks** · Upload a PCAP or PCAPNG file and track analysis progress, packet counts, and alert counts.
+
+![Capture upload area and analysis task history](docs/screenshots/tasks.png)
+
 ## Features
 
-- **Input**: PCAP and PCAPNG with streaming processing for large captures.
+- **Input**: PCAP and PCAPNG, up to 500 MiB per file, with streaming frame reads.
 - **Protocol decoding**: Ethernet, IPv4, TCP, UDP, ARP, HTTP, and DNS.
 - **Traffic model**: bidirectional five-tuple flows, protocol events, and time/traffic statistics.
 - **Security detection**: port scanning, host discovery, SYN flood, SQL injection, XSS, brute force, DNS tunneling/DGA, ARP spoofing, and sensitive-data exfiltration.
@@ -62,11 +78,11 @@ The backend listens on :8080 by default and stores uploads/database files under 
 
 ~~~bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ~~~
 
-The development server listens on :5173 and proxies /api to the backend on :8080.
+Open [http://localhost:5173](http://localhost:5173). The development server proxies `/api` to `http://localhost:8080`. Upload a capture and follow its progress in the task list. After analysis completes, open the task to explore the overview, packets, flows, and alerts, or export a report.
 
 ### Build and test
 
@@ -107,9 +123,11 @@ flowchart LR
 | GET | /api/tasks/{id}/packets | Paginated packet query |
 | GET | /api/tasks/{id}/packets/{seq} | Decoded packet layers and hex dump |
 | GET | /api/tasks/{id}/flows | Query flows |
-| GET | /api/alerts?task_id={id} | Query alerts |
+| GET | /api/tasks/{id}/alerts | Query alerts |
 | GET | /api/tasks/{id}/alerts/{aid} | Alert details and evidence |
-| GET | /api/tasks/{id}/report?format=json or html | Export report |
+| GET | `/api/tasks/{id}/report?format=json` or `?format=html` | Export report |
+
+Upload the capture as the `file` field in a `multipart/form-data` request. The API returns `201` when it accepts a task and `429` when the concurrency limit is reached.
 
 ## Performance baseline
 
@@ -145,7 +163,9 @@ pcap-analyzer/
 │       ├── api.ts        # Typed API client
 │       ├── views/        # Task, packet, flow, alert, and report views
 │       └── style.css     # Global styles
-└── docs/architecture/   # Architecture docs in Chinese and English
+└── docs/
+    ├── architecture/    # Architecture docs in Chinese and English
+    └── screenshots/     # Workbench screenshots
 ~~~
 
 This tree illustrates responsibility boundaries; consult the repository for the exact current file layout.
@@ -153,4 +173,3 @@ This tree illustrates responsibility boundaries; consult the repository for the 
 ## Security and data handling
 
 PCAP files may contain identifiers, request parameters, cookies, or other sensitive information. Only analyze data you are authorized to handle, and protect the upload directory and SQLite database. For production deployments, add authentication, access control, upload limits, and HTTPS at an API gateway or reverse proxy.
-
