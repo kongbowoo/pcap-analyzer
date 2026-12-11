@@ -14,36 +14,68 @@ const (
 	optIfTsresol = 9
 )
 
-func (r *Reader) initPcapng() error {
-	r.format = FormatPcapng
-	r.snaplen = maxSnaplen
-	r.buf = make([]byte, maxSnaplen)
+type pcapngInterface struct {
+	linkType   uint32
+	snaplen    uint32
+	resolution int64
+}
 
-	var head [12]byte
-	if _, err := io.ReadFull(r.br, head[:]); err != nil {
-		return ErrBadMagic
-	}
-	r.pos += 12
-	switch bom := binary.LittleEndian.Uint32(head[8:12]); bom {
+func pcapngByteOrder(bom []byte) binary.ByteOrder {
+	switch binary.LittleEndian.Uint32(bom) {
 	case shbMagic:
-		r.bo = binary.LittleEndian
+		return binary.LittleEndian
 	case 0x4d3c2b1a:
-		r.bo = binary.BigEndian
+		return binary.BigEndian
 	default:
-		return ErrBadMagic
+		return nil
 	}
-	blockLen := r.bo.Uint32(head[0:4])
-	if blockLen < 20 || blockLen > maxBlockLen {
-		return ErrBadMagic
+}
+
+// readPcapngSectionHeader reads the section header after its block type.
+func readPcapngSectionHeader(rd io.Reader) (binary.ByteOrder, int64, error) {
+	var head [8]byte
+	if _, err := io.ReadFull(rd, head[:]); err != nil {
+		return nil, 0, ErrBadMagic
 	}
-	rest := make([]byte, int(blockLen)-16)
-	if _, err := io.ReadFull(r.br, rest); err != nil {
-		return ErrBadMagic
+	consumed := 12
+	minLen := uint32(28)
+	bo := pcapngByteOrder(head[4:8])
+	if bo == nil {
+		// Older capture fixtures placed an extra word before the byte-order magic.
+		var bom [4]byte
+		if _, err := io.ReadFull(rd, bom[:]); err != nil {
+			return nil, 0, ErrBadMagic
+		}
+		bo = pcapngByteOrder(bom[:])
+		consumed += 4
+		minLen = 24
 	}
-	r.pos += int64(len(rest))
-	if n := len(rest); n < 4 || r.bo.Uint32(rest[n-4:n]) != blockLen {
-		return ErrBadMagic
+	if bo == nil {
+		return nil, 0, ErrBadMagic
 	}
+	blockLen := bo.Uint32(head[:4])
+	if blockLen < minLen || blockLen > maxBlockLen {
+		return nil, 0, ErrBadMagic
+	}
+	rest := make([]byte, int(blockLen)-consumed)
+	if _, err := io.ReadFull(rd, rest); err != nil {
+		return nil, 0, ErrBadMagic
+	}
+	if bo.Uint32(rest[len(rest)-4:]) != blockLen {
+		return nil, 0, ErrBadMagic
+	}
+	return bo, int64(blockLen), nil
+}
+
+func (r *Reader) initPcapng() error {
+	bo, length, err := readPcapngSectionHeader(r.br)
+	if err != nil {
+		return err
+	}
+	r.format = FormatPcapng
+	r.buf = make([]byte, maxSnaplen)
+	r.bo = bo
+	r.pos = length
 	return nil
 }
 
@@ -82,10 +114,13 @@ func (r *Reader) parseIDB(body []byte) error {
 	if len(body) < 8 {
 		return ErrBadMagic
 	}
-	r.linkType = uint32(r.bo.Uint16(body[0:2]))
-	snap := r.bo.Uint32(body[4:8])
-	if snap != 0 && snap < maxSnaplen {
-		r.snaplen = snap
+	iface := pcapngInterface{
+		linkType:   uint32(r.bo.Uint16(body[0:2])),
+		snaplen:    r.bo.Uint32(body[4:8]),
+		resolution: 1000000,
+	}
+	if iface.snaplen == 0 || iface.snaplen > maxSnaplen {
+		iface.snaplen = maxSnaplen
 	}
 
 	opt := body[8:]
@@ -106,19 +141,23 @@ func (r *Reader) parseIDB(body []byte) error {
 				if pow > 12 {
 					pow = 12
 				}
-				r.ifResol = 1 << pow
+				iface.resolution = 1 << pow
 			} else {
 				pow := v
 				if pow > 9 {
 					pow = 9
 				}
-				r.ifResol = 1
+				iface.resolution = 1
 				for i := 0; i < pow; i++ {
-					r.ifResol *= 10
+					iface.resolution *= 10
 				}
 			}
 		}
 		opt = opt[4+padded:]
+	}
+	r.interfaces = append(r.interfaces, iface)
+	if len(r.interfaces) == 1 {
+		r.linkType = iface.linkType
 	}
 	return nil
 }
@@ -149,10 +188,15 @@ func (r *Reader) parseEPB(body []byte) (*Packet, error) {
 	if len(body) < 20 {
 		return nil, ErrCorrupt
 	}
+	interfaceID := r.bo.Uint32(body[:4])
+	if uint64(interfaceID) >= uint64(len(r.interfaces)) {
+		return nil, ErrCorrupt
+	}
+	iface := r.interfaces[interfaceID]
 	tsRaw := uint64(r.bo.Uint32(body[4:8]))<<32 | uint64(r.bo.Uint32(body[8:12]))
 	capLen := r.bo.Uint32(body[12:16])
 	origLen := r.bo.Uint32(body[16:20])
-	if capLen == 0 || capLen > r.snaplen || int(capLen) > len(body)-20 {
+	if capLen == 0 || capLen > iface.snaplen || int(capLen) > len(body)-20 {
 		return nil, ErrCorrupt
 	}
 	recOff := r.pos - int64(len(body)) - 12 + 28
@@ -160,7 +204,7 @@ func (r *Reader) parseEPB(body []byte) (*Packet, error) {
 	copy(data, body[20:20+capLen])
 	return &Packet{
 		Data:       data,
-		TsOffsetUs: r.tsToOffsetPcapng(tsRaw),
+		TsOffsetUs: r.tsToOffsetPcapng(tsRaw, iface.resolution),
 		FileOffset: recOff,
 		OrigLen:    origLen,
 		Truncated:  origLen > capLen,
@@ -168,12 +212,13 @@ func (r *Reader) parseEPB(body []byte) (*Packet, error) {
 }
 
 func (r *Reader) parseSPB(body []byte) (*Packet, error) {
-	if len(body) < 4 {
+	if len(body) < 4 || len(r.interfaces) == 0 {
 		return nil, ErrCorrupt
 	}
+	iface := r.interfaces[0]
 	origLen := r.bo.Uint32(body[0:4])
-	capLen := uint32(len(body) - 4)
-	if capLen > r.snaplen {
+	capLen := min(origLen, iface.snaplen)
+	if uint32(len(body)-4) != (capLen+3)&^3 {
 		return nil, ErrCorrupt
 	}
 	recOff := r.pos - int64(len(body)) - 12 + 16
@@ -181,15 +226,14 @@ func (r *Reader) parseSPB(body []byte) (*Packet, error) {
 	copy(data, body[4:4+capLen])
 	return &Packet{
 		Data:       data,
-		TsOffsetUs: r.tsToOffsetPcapng(0),
+		TsOffsetUs: r.tsToOffsetPcapng(0, iface.resolution),
 		FileOffset: recOff,
 		OrigLen:    origLen,
 		Truncated:  origLen > capLen,
 	}, nil
 }
 
-func (r *Reader) tsToOffsetPcapng(raw uint64) int64 {
-	res := r.ifResol
+func (r *Reader) tsToOffsetPcapng(raw uint64, res int64) int64 {
 	sec := int64(raw / uint64(res))
 	frac := int64(raw % uint64(res))
 	ns := sec*1e9 + frac*1e9/res

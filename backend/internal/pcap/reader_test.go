@@ -186,6 +186,53 @@ func buildPcapng(t *testing.T, byteOrder binary.ByteOrder, tsresol int, epbs [][
 	return buf.Bytes(), offsets
 }
 
+func TestPcapngMultipleInterfaces(t *testing.T) {
+	bo := binary.LittleEndian
+	first, offsets := buildPcapng(t, bo, 9, [][]byte{make([]byte, 64)}, []uint64{1000000000})
+	second, _ := buildPcapng(t, bo, 0, [][]byte{make([]byte, 16)}, []uint64{1001000})
+	// Replace the legacy fixture header with a standard section header.
+	header := make([]byte, 28)
+	bo.PutUint32(header[:4], blockSHB)
+	bo.PutUint32(header[4:8], uint32(len(header)))
+	bo.PutUint32(header[8:12], shbMagic)
+	bo.PutUint16(header[12:14], 1)
+	bo.PutUint64(header[16:24], ^uint64(0))
+	bo.PutUint32(header[24:], uint32(len(header)))
+
+	const legacyHeaderLen = 24
+	firstPacket := int(offsets[0]) - 28
+	secondIDB := second[legacyHeaderLen : legacyHeaderLen+20]
+	bo.PutUint32(secondIDB[12:16], 16)
+	secondPacket := second[legacyHeaderLen+20:]
+	bo.PutUint32(secondPacket[8:12], 1)
+
+	raw := append(header, first[legacyHeaderLen:firstPacket]...)
+	raw = append(raw, secondIDB...)
+	raw = append(raw, first[firstPacket:]...)
+	raw = append(raw, secondPacket...)
+
+	r, err := NewReader(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []struct {
+		length int
+		offset int64
+	}{{64, 0}, {16, 1000}} {
+		pkt, err := r.Next()
+		if err != nil || pkt == nil {
+			t.Fatalf("Next() = %v, %v", pkt, err)
+		}
+		if len(pkt.Data) != want.length || pkt.TsOffsetUs != want.offset {
+			t.Fatalf("length = %d, timestamp = %d, want %+v", len(pkt.Data), pkt.TsOffsetUs, want)
+		}
+		frame, _, err := ReadFrameAt(bytes.NewReader(raw), FormatPcapng, pkt.FileOffset)
+		if err != nil || !bytes.Equal(frame, pkt.Data) {
+			t.Fatalf("ReadFrameAt() length = %d, err = %v", len(frame), err)
+		}
+	}
+}
+
 func TestPcapngReader(t *testing.T) {
 	pkts := [][]byte{make([]byte, 64), make([]byte, 100), make([]byte, 10)}
 	ticks := []uint64{0, 1000, 2000}

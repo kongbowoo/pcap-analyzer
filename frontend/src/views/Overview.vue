@@ -91,11 +91,16 @@
 </template>
 
 <script setup lang="ts">
-import * as echarts from 'echarts'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { GraphChart, LineChart, PieChart, ScatterChart } from 'echarts/charts'
+import { GridComponent, TooltipComponent } from 'echarts/components'
+import { init, use, type EChartsType } from 'echarts/core'
+import { CanvasRenderer } from 'echarts/renderers'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, fmtBytes, fmtTs, protoName, type Alert, type Overview } from '../api'
 
-const props = defineProps<{ taskId: string }>()
+use([GraphChart, LineChart, PieChart, ScatterChart, GridComponent, TooltipComponent, CanvasRenderer])
+
+const props = defineProps<{ taskId: string; active: boolean }>()
 
 const ov = ref<Overview | null>(null)
 const taskSkipped = ref(0)
@@ -106,10 +111,10 @@ const topologyEl = ref<HTMLElement>()
 const timelineEl = ref<HTMLElement>()
 const alertItems = ref<Alert[]>([])
 
-let trendChart: echarts.ECharts | undefined
-let protoChart: echarts.ECharts | undefined
-let topologyChart: echarts.ECharts | undefined
-let timelineChart: echarts.ECharts | undefined
+let trendChart: EChartsType | undefined
+let protoChart: EChartsType | undefined
+let topologyChart: EChartsType | undefined
+let timelineChart: EChartsType | undefined
 
 const duration = computed(() => {
   if (!ov.value || ov.value.last_ts_us <= ov.value.first_ts_us) return '-'
@@ -120,7 +125,7 @@ function renderCharts() {
   if (!ov.value) return
   if (trendEl.value) {
     trendChart?.dispose()
-    trendChart = echarts.init(trendEl.value)
+    trendChart = init(trendEl.value)
     const b = ov.value.time_buckets
     trendChart.setOption({
       grid: { left: 50, right: 20, top: 30, bottom: 40 },
@@ -148,7 +153,7 @@ function renderCharts() {
   }
   if (topologyEl.value) {
     topologyChart?.dispose()
-    topologyChart = echarts.init(topologyEl.value)
+    topologyChart = init(topologyEl.value)
     const nodes = new Map<string, { id: string; name: string; symbolSize: number; category: number }>()
     const links = ov.value.top_flows.map(flow => {
       for (const ip of [flow.src_ip, flow.dst_ip]) {
@@ -173,12 +178,7 @@ function renderCharts() {
   }
   if (timelineEl.value && alertItems.value.length) {
     timelineChart?.dispose()
-    timelineChart = echarts.init(timelineEl.value)
-  } else {
-    timelineChart?.dispose()
-    timelineChart = undefined
-  }
-  if (timelineEl.value && alertItems.value.length) {
+    timelineChart = init(timelineEl.value)
     const sorted = [...alertItems.value].sort((a,b) => a.first_ts_us - b.first_ts_us)
     timelineChart.setOption({
       grid: { left: 70, right: 24, top: 22, bottom: 42 },
@@ -189,10 +189,13 @@ function renderCharts() {
         data: sorted.map(a => ({ name: a.rule_name, value: [a.first_ts_us, a.severity === 'high' ? '高危' : a.severity === 'medium' ? '中危' : '低危', a.event_count], itemStyle: { color: a.severity === 'high' ? '#f16c75' : a.severity === 'medium' ? '#f2b45c' : '#39c58a' } }))
       }]
     })
+  } else {
+    timelineChart?.dispose()
+    timelineChart = undefined
   }
   if (protoEl.value) {
     protoChart?.dispose()
-    protoChart = echarts.init(protoEl.value)
+    protoChart = init(protoEl.value)
     const items = ov.value.proto_dist.filter(p => p.count > 0)
     protoChart.setOption({
       tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
@@ -216,25 +219,35 @@ function onResize() {
   timelineChart?.resize()
 }
 
+let loadVersion = 0
+
 async function load() {
+  const version = ++loadVersion
   error.value = ''
   try {
     const [o, t, alerts] = await Promise.all([api.overview(props.taskId), api.getTask(props.taskId), api.alerts(props.taskId)])
+    if (version !== loadVersion) return
     ov.value = o
     taskSkipped.value = t.packet_skipped
     alertItems.value = alerts.items
-    renderCharts()
+    await nextTick()
+    if (version === loadVersion) renderCharts()
   } catch (e) {
+    if (version !== loadVersion) return
     error.value = e instanceof Error ? e.message : String(e)
   }
 }
 
 watch(() => props.taskId, load)
+watch(() => props.active, active => {
+  if (active) onResize()
+}, { flush: 'post' })
 onMounted(() => {
   load()
   window.addEventListener('resize', onResize)
 })
 onBeforeUnmount(() => {
+  loadVersion++
   window.removeEventListener('resize', onResize)
   trendChart?.dispose()
   protoChart?.dispose()

@@ -34,7 +34,7 @@ func New(cfg config.Config) (*App, error) {
 	manager := task.NewManager(st, cfg.DataDir, cfg.MaxRunningTasks)
 	manager.SetRunner(runner)
 
-	server := api.New(st, manager, cfg.MaxRunningTasks)
+	server := api.New(st, manager)
 	mux := http.NewServeMux()
 	api.RegisterRoutes(mux, server)
 	return &App{handler: mux, store: st}, nil

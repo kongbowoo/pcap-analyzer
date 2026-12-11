@@ -84,9 +84,31 @@ func TestDeleteTaskRemovesAllRows(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := s.InsertSYNEvents(ctx, "t1", []SYNEventRow{{Seq: 1, SrcIP: []byte{10, 0, 0, 1}, DstIP: []byte{10, 0, 0, 2}, Kind: "syn"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.db.ExecContext(ctx, `CREATE TRIGGER block_task_delete BEFORE DELETE ON tasks
+		BEGIN SELECT RAISE(ABORT, 'blocked for test'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteTask(ctx, "t1"); err == nil {
+		t.Fatal("delete unexpectedly succeeded")
+	}
+	if n, err := s.CountPackets(ctx, "t1", PacketFilter{}); err != nil || n != 1 {
+		t.Fatalf("packets after rollback = %d, err = %v", n, err)
+	}
+	if _, err := s.db.ExecContext(ctx, `DROP TRIGGER block_task_delete`); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := s.DeleteTask(ctx, "t1"); err != nil {
 		t.Fatalf("delete task: %v", err)
 	}
+	if rows, err := s.ListSYNEvents(ctx, "t1", "syn"); err != nil || len(rows) != 0 {
+		t.Fatalf("SYN events after deletion = %v, err = %v", rows, err)
+	}
+
 	if n, _ := s.CountPackets(ctx, "t1", PacketFilter{}); n != 0 {
 		t.Fatalf("packets left: %d", n)
 	}

@@ -14,6 +14,21 @@ func (s *Store) CreateTask(ctx context.Context, t Task) error {
 	return err
 }
 
+// CreateTaskWithinLimit inserts a queued task only when a slot is available.
+func (s *Store) CreateTaskWithinLimit(ctx context.Context, t Task, limit int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO tasks (id, filename, size_bytes, upload_time, status, progress, stage)
+		 SELECT ?, ?, ?, ?, ?, 0, 'queued'
+		 WHERE (SELECT COUNT(*) FROM tasks WHERE status IN (?, ?)) < ?`,
+		t.ID, t.Filename, t.SizeBytes, t.UploadTime, string(StatusQueued),
+		string(StatusQueued), string(StatusRunning), limit)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
 func (s *Store) GetTask(ctx context.Context, id string) (Task, error) {
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, filename, size_bytes, upload_time, status, progress, stage,
@@ -99,21 +114,28 @@ func requireAffected(res sql.Result) error {
 }
 
 func (s *Store) DeleteTask(ctx context.Context, id string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
 	for _, stmt := range []string{
 		`DELETE FROM packet_index WHERE task_id = ?`,
 		`DELETE FROM flows WHERE task_id = ?`,
 		`DELETE FROM http_events WHERE task_id = ?`,
 		`DELETE FROM dns_events WHERE task_id = ?`,
 		`DELETE FROM arp_events WHERE task_id = ?`,
+		`DELETE FROM syn_events WHERE task_id = ?`,
 		`DELETE FROM alert_events WHERE task_id = ?`,
 		`DELETE FROM alerts WHERE task_id = ?`,
 		`DELETE FROM tasks WHERE id = ?`,
 	} {
-		if _, err := s.db.ExecContext(ctx, stmt, id); err != nil {
+		if _, err := tx.ExecContext(ctx, stmt, id); err != nil {
 			return err
 		}
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *Store) CountRunningTasks(ctx context.Context) (int64, error) {
