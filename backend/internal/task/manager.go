@@ -2,8 +2,7 @@ package task
 
 import (
 	"context"
-	"log"
-	"sync"
+	"errors"
 
 	"github.com/kongbowoo/pcap-analyzer/backend/internal/pipeline"
 	"github.com/kongbowoo/pcap-analyzer/backend/internal/store"
@@ -11,10 +10,9 @@ import (
 
 // Manager owns task scheduling and lifecycle. Packet processing is delegated to pipeline.Runner.
 type Manager struct {
-	st      *store.Store
-	maxRun  int64
-	mu      sync.Mutex
-	runner  *pipeline.Runner
+	st     *store.Store
+	maxRun int64
+	runner *pipeline.Runner
 }
 
 func NewManager(st *store.Store, dataDir string, maxRunning int64) *Manager {
@@ -38,21 +36,19 @@ func (m *Manager) TaskPath(taskID string) string {
 	return m.runner.TaskPath(taskID)
 }
 
-func (m *Manager) Launch(taskID string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+var ErrTaskLimit = errors.New("too many concurrent tasks")
 
-	running, err := m.st.CountRunningTasks(context.Background())
+// Submit reserves a slot by recording the task before starting background analysis.
+func (m *Manager) Submit(ctx context.Context, t store.Task) error {
+	accepted, err := m.st.CreateTaskWithinLimit(ctx, t, m.maxRun)
 	if err != nil {
-		log.Printf("count running tasks before launch %s: %v", taskID, err)
-		go m.st.FailTask(context.Background(), taskID, "unable to check running task limit")
-		return
+		return err
 	}
-	if running >= m.maxRun {
-		go m.st.FailTask(context.Background(), taskID, "too many concurrent tasks")
-		return
+	if !accepted {
+		return ErrTaskLimit
 	}
-	go m.run(taskID)
+	go m.run(t.ID)
+	return nil
 }
 
 // RunSync executes a task synchronously for tests and internal callers.

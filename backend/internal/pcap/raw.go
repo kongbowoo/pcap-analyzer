@@ -20,20 +20,11 @@ func detectByteOrder(f io.ReadSeeker) (binary.ByteOrder, error) {
 	case magicBEus, magicBEns:
 		return binary.BigEndian, nil
 	}
-	if _, err := f.Seek(12, io.SeekStart); err != nil {
-		return nil, err
-	}
-	var bom [4]byte
-	if _, err := io.ReadFull(f, bom[:]); err != nil {
+	if binary.BigEndian.Uint32(hdr[:]) != blockSHB {
 		return nil, ErrBadMagic
 	}
-	switch binary.LittleEndian.Uint32(bom[:]) {
-	case shbMagic:
-		return binary.LittleEndian, nil
-	case 0x4d3c2b1a:
-		return binary.BigEndian, nil
-	}
-	return nil, ErrBadMagic
+	bo, _, err := readPcapngSectionHeader(f)
+	return bo, err
 }
 
 // ReadFrameAt 读取指定偏移处的原始帧数据。

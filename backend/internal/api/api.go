@@ -19,13 +19,12 @@ import (
 const maxUploadBytes = 500 << 20
 
 type Server struct {
-	st         *store.Store
-	mgr        *task.Manager
-	maxRunning int64
+	st  *store.Store
+	mgr *task.Manager
 }
 
-func New(st *store.Store, mgr *task.Manager, maxRunning int64) *Server {
-	return &Server{st: st, mgr: mgr, maxRunning: maxRunning}
+func New(st *store.Store, mgr *task.Manager) *Server {
+	return &Server{st: st, mgr: mgr}
 }
 
 func RegisterRoutes(mux *http.ServeMux, s *Server) {
@@ -95,23 +94,20 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	running, err := s.st.CountRunningTasks(r.Context())
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "INTERNAL", err.Error())
-		return
-	}
-	if running >= s.maxRunning {
-		writeErr(w, http.StatusTooManyRequests, "TOO_MANY_TASKS", "并发分析任务已达上限，请稍后重试")
-		return
-	}
-
 	id := newTaskID()
-	dst, err := os.OpenFile(s.mgr.TaskPath(id), os.O_CREATE|os.O_WRONLY, 0o644)
+	path := s.mgr.TaskPath(id)
+	dst, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 		return
 	}
-	defer dst.Close()
+	accepted := false
+	defer func() {
+		if !accepted {
+			dst.Close()
+			os.Remove(path)
+		}
+	}()
 	if _, err := dst.Write(head); err != nil {
 		writeErr(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 		return
@@ -130,15 +126,24 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	t := store.Task{
-		ID: id, Filename: hdr.Filename, SizeBytes: size + 4,
-		UploadTime: timeNow(),
-	}
-	if err := s.st.CreateTask(r.Context(), t); err != nil {
+	if err := dst.Close(); err != nil {
 		writeErr(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 		return
 	}
-	s.mgr.Launch(id)
+
+	t := store.Task{
+		ID: id, Filename: hdr.Filename, SizeBytes: size + 4,
+		UploadTime: timeNow(), Status: store.StatusQueued, Stage: "queued",
+	}
+	if err := s.mgr.Submit(r.Context(), t); err != nil {
+		if errors.Is(err, task.ErrTaskLimit) {
+			writeErr(w, http.StatusTooManyRequests, "TOO_MANY_TASKS", "并发分析任务已达上限，请稍后重试")
+			return
+		}
+		writeErr(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+		return
+	}
+	accepted = true
 	writeJSON(w, http.StatusCreated, t)
 }
 

@@ -25,7 +25,7 @@
         <TaskList v-if="!currentTask" @open="openTask" />
         <template v-else>
           <div class="content-heading"><div><p class="content-kicker">{{ currentTask.filename || 'PCAP analysis task' }}</p><p class="content-description">{{ pageDescription }}</p></div><button class="ghost back-button" @click="backHome">← 返回任务</button></div>
-          <Overview v-show="activeTab === 'overview'" :task-id="currentTask.id" />
+          <Overview v-show="activeTab === 'overview'" :task-id="currentTask.id" :active="activeTab === 'overview'" />
           <Packets v-show="activeTab === 'packets'" :task-id="currentTask.id" :jump-seq="jumpSeq" @clear-jump="jumpSeq = undefined" />
           <Flows v-show="activeTab === 'flows'" :task-id="currentTask.id" />
           <Alerts v-show="activeTab === 'alerts'" :task-id="currentTask.id" @jump-packet="jumpToPacket" />
@@ -36,15 +36,16 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref } from 'vue'
 import { api, type Task } from './api'
 import TaskList from './views/TaskList.vue'
-import Overview from './views/Overview.vue'
 import Packets from './views/Packets.vue'
 import Flows from './views/Flows.vue'
 import Alerts from './views/Alerts.vue'
 import Report from './views/Report.vue'
 type TabKey = 'overview' | 'packets' | 'flows' | 'alerts' | 'report'
+const Overview = defineAsyncComponent(() => import('./views/Overview.vue'))
+
 const tabs: { key: TabKey; label: string; icon: string; title: string; description: string }[] = [
   { key: 'overview', label: '流量概览', icon: '◫', title: '流量分析概览', description: '查看数据包规模、协议分布、通信趋势与重点端点。' },
   { key: 'packets', label: '数据包检索', icon: '≋', title: '数据包检索', description: '按协议、地址和端口筛选数据包，并追踪原始报文。' },

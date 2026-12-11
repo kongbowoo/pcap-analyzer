@@ -14,7 +14,7 @@ const (
 	magicBEns = 0x4d3cb2a1
 	shbMagic  = 0x1a2b3c4d
 
-	maxSnaplen = 4 << 20
+	maxSnaplen  = 4 << 20
 	maxBlockLen = 8 << 20
 )
 
@@ -49,7 +49,7 @@ type Reader struct {
 	pos        int64
 	firstTsSet bool
 	firstTsNs  int64
-	ifResol    int64
+	interfaces []pcapngInterface
 }
 
 func NewReader(r io.Reader) (*Reader, error) {
@@ -59,7 +59,7 @@ func NewReader(r io.Reader) (*Reader, error) {
 		return nil, ErrBadMagic
 	}
 	m := binary.BigEndian.Uint32(hdr[:4])
-	rd := &Reader{br: br, ifResol: 1000000}
+	rd := &Reader{br: br}
 	switch m {
 	case magicLEus:
 		rd.bo, rd.nsScale, rd.format = binary.LittleEndian, false, FormatPcap

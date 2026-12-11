@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/kongbowoo/pcap-analyzer/backend/internal/rule"
 	"github.com/kongbowoo/pcap-analyzer/backend/internal/store"
@@ -87,6 +88,11 @@ func attackFramesForAPITest() [][]byte {
 
 func setupAPI(t *testing.T) (*store.Store, *task.Manager, *http.ServeMux) {
 	t.Helper()
+	return setupAPIWithLimit(t, 3)
+}
+
+func setupAPIWithLimit(t *testing.T, limit int64) (*store.Store, *task.Manager, *http.ServeMux) {
+	t.Helper()
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "uploads"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
@@ -96,10 +102,10 @@ func setupAPI(t *testing.T) (*store.Store, *task.Manager, *http.ServeMux) {
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	mgr := task.NewManager(st, dir, 3)
+	mgr := task.NewManager(st, dir, limit)
 	mgr.SetEngine(rule.NewEngine())
 
-	srv := New(st, mgr, 3)
+	srv := New(st, mgr)
 	mux := http.NewServeMux()
 	RegisterRoutes(mux, srv)
 	return st, mgr, mux
@@ -216,7 +222,7 @@ func TestAlertListFilterAndDetail(t *testing.T) {
 	var all struct {
 		Total int `json:"total"`
 		Items []struct {
-			AlertID int64  `json:"alert_id"`
+			AlertID  int64  `json:"alert_id"`
 			Severity string `json:"severity"`
 			RuleName string `json:"rule_name"`
 		} `json:"items"`
@@ -333,6 +339,80 @@ func TestUploadAPIValidation(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("missing file status = %d, want 400", rec.Code)
 	}
+}
+
+type waitingEngine struct {
+	release <-chan struct{}
+}
+
+func (e waitingEngine) Run(_ context.Context, _ string, _ *store.Store) error {
+	<-e.release
+	return nil
+}
+
+func TestUploadAtConcurrencyLimit(t *testing.T) {
+	st, mgr, mux := setupAPIWithLimit(t, 1)
+	release := make(chan struct{})
+	mgr.SetEngine(waitingEngine{release: release})
+	defer func() {
+		if release != nil {
+			close(release)
+		}
+	}()
+
+	upload := func() *httptest.ResponseRecorder {
+		t.Helper()
+		var buf bytes.Buffer
+		writer := multipart.NewWriter(&buf)
+		file, err := writer.CreateFormFile("file", "capture.pcap")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write(buildPcap(nil)); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/tasks", &buf)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+
+	first := upload()
+	if first.Code != http.StatusCreated {
+		t.Fatalf("first upload = %d: %s", first.Code, first.Body)
+	}
+	var created store.Task
+	if err := json.Unmarshal(first.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if second := upload(); second.Code != http.StatusTooManyRequests {
+		t.Fatalf("second upload = %d: %s", second.Code, second.Body)
+	}
+	if files, err := os.ReadDir(filepath.Dir(mgr.TaskPath(created.ID))); err != nil || len(files) != 1 {
+		t.Fatalf("uploads after rejection = %v, err = %v", files, err)
+	}
+
+	close(release)
+	release = nil
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		got, err := st.GetTask(context.Background(), created.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Status == store.StatusCompleted {
+			return
+		}
+		if got.Status == store.StatusFailed {
+			t.Fatalf("first upload failed: %s", got.ErrorMessage)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("first upload did not finish analysis")
 }
 
 func TestTaskNotFoundAndDelete(t *testing.T) {
