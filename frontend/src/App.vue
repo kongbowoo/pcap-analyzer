@@ -25,9 +25,9 @@
         <TaskList v-if="!currentTask" @open="openTask" />
         <template v-else>
           <div class="content-heading"><div><p class="content-kicker">{{ currentTask.filename || 'PCAP analysis task' }}</p><p class="content-description">{{ pageDescription }}</p></div><button class="ghost back-button" @click="backHome">← 返回任务</button></div>
-          <Overview v-show="activeTab === 'overview'" :task-id="currentTask.id" :active="activeTab === 'overview'" />
-          <Packets v-show="activeTab === 'packets'" :task-id="currentTask.id" :jump-seq="jumpSeq" @clear-jump="jumpSeq = undefined" />
-          <Flows v-show="activeTab === 'flows'" :task-id="currentTask.id" />
+          <Overview v-show="activeTab === 'overview'" :task-id="currentTask.id" :active="activeTab === 'overview'" @inspect-flow="inspectFlow" />
+          <Packets v-show="activeTab === 'packets'" :task-id="currentTask.id" :jump-seq="jumpSeq" :jump-flow="jumpFlow" @clear-jump="jumpSeq = undefined" @clear-flow="jumpFlow = undefined" />
+          <Flows v-show="activeTab === 'flows'" :task-id="currentTask.id" @inspect-flow="inspectFlow" />
           <Alerts v-show="activeTab === 'alerts'" :task-id="currentTask.id" @jump-packet="jumpToPacket" />
           <Report v-show="activeTab === 'report'" :task-id="currentTask.id" />
         </template>
@@ -56,6 +56,7 @@ const tabs: { key: TabKey; label: string; icon: string; title: string; descripti
 const currentTask = ref<Task | null>(null)
 const activeTab = ref<TabKey>('overview')
 const jumpSeq = ref<number | undefined>(undefined)
+const jumpFlow = ref<number | undefined>(undefined)
 const pageTitle = computed(() => tabs.find(t => t.key === activeTab.value)?.title ?? '流量分析')
 const pageDescription = computed(() => tabs.find(t => t.key === activeTab.value)?.description ?? '')
 let pollTimer: number | undefined
@@ -69,11 +70,12 @@ function startPolling(id: string) {
   }, 1000)
 }
 function openTask(id: string, status?: string) {
-  activeTab.value = 'overview'; jumpSeq.value = undefined
+  activeTab.value = 'overview'; jumpSeq.value = undefined; jumpFlow.value = undefined
   currentTask.value = { id, filename: '', size_bytes: 0, upload_time: 0, status: (status as Task['status']) ?? 'queued', progress: 0, stage: '', packet_total: 0, packet_skipped: 0, parse_duration_ms: 0, ...({ id, status } as Partial<Task>) } as Task
   api.getTask(id).then(t => { if (currentTask.value?.id === id) currentTask.value = t })
   if (!status || status === 'running' || status === 'queued') startPolling(id)
 }
+function inspectFlow(id: number) { jumpFlow.value = id; activeTab.value = 'packets' }
 function jumpToPacket(seq: number) { jumpSeq.value = seq; activeTab.value = 'packets' }
 function backHome() { stopPolling(); currentTask.value = null }
 onBeforeUnmount(stopPolling)

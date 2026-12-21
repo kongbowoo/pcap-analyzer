@@ -68,6 +68,10 @@ func (s *Store) InsertPacketsBatch(ctx context.Context, taskID string, rows []Pa
 func buildPacketWhere(taskID string, f PacketFilter) (string, []any) {
 	where := []string{"task_id = ?"}
 	args := []any{taskID}
+	if f.FlowID > 0 {
+		where = append(where, "flow_id = ?")
+		args = append(args, f.FlowID)
+	}
 	if f.Proto != 0 {
 		where = append(where, "proto = ?")
 		args = append(args, f.Proto)
@@ -75,7 +79,7 @@ func buildPacketWhere(taskID string, f PacketFilter) (string, []any) {
 	if f.IP != "" {
 		ip := net.ParseIP(f.IP)
 		if ip == nil {
-			return "1 = 0", args
+			return "task_id = ? AND 1 = 0", []any{taskID}
 		}
 		var ipBytes []byte
 		if v4 := ip.To4(); v4 != nil {

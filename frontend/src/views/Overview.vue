@@ -35,7 +35,7 @@
 
     <div class="visuals" v-if="ov">
       <div class="panel">
-        <div class="section-head"><div><h2>网络通信拓扑</h2><p class="muted">基于高流量会话构建的端点关系视图</p></div><span class="chart-tag">TOP FLOWS</span></div>
+        <div class="section-head"><div><h2>网络通信拓扑</h2><p class="muted">基于 Top 会话的双向端点关系（非完整拓扑）</p></div><span class="chart-tag">TOP FLOWS</span></div>
         <div ref="topologyEl" class="chart topology-chart"></div>
       </div>
       <div class="panel">
@@ -49,14 +49,14 @@
       <div class="panel">
         <h2>Top 会话</h2>
         <table>
-          <thead><tr><th>源</th><th>目的</th><th>协议</th><th class="num">包数</th><th class="num">字节</th></tr></thead>
+          <thead><tr><th>源</th><th>目的</th><th>协议</th><th class="num">包数</th><th class="num">字节</th><th>取证</th></tr></thead>
           <tbody>
             <tr v-for="f in ov.top_flows" :key="f.flow_id">
               <td class="mono">{{ f.src_ip }}:{{ f.src_port }}</td>
               <td class="mono">{{ f.dst_ip }}:{{ f.dst_port }}</td>
               <td>{{ protoName(f.proto) }}</td>
               <td class="num">{{ f.pkt_count }}</td>
-              <td class="num">{{ fmtBytes(f.byte_count) }}</td>
+              <td class="num">{{ fmtBytes(f.byte_count) }}</td><td><button class="ghost" @click="emit('inspect-flow', f.flow_id)">报文</button></td>
             </tr>
           </tbody>
         </table>
@@ -101,6 +101,7 @@ import { api, fmtBytes, fmtTs, protoName, type Alert, type Overview } from '../a
 use([GraphChart, LineChart, PieChart, ScatterChart, GridComponent, TooltipComponent, CanvasRenderer])
 
 const props = defineProps<{ taskId: string; active: boolean }>()
+const emit = defineEmits<{ 'inspect-flow': [id: number] }>()
 
 const ov = ref<Overview | null>(null)
 const taskSkipped = ref(0)
@@ -166,10 +167,10 @@ function renderCharts() {
       return { source: flow.src_ip, target: flow.dst_ip, value: flow.pkt_count, lineStyle: { width: Math.max(1, Math.min(7, Math.log10(flow.byte_count + 1))) } }
     })
     topologyChart.setOption({
-      tooltip: { formatter: (p: any) => p.dataType === 'edge' ? `${p.data.source} → ${p.data.target}<br/>Packets: ${p.data.value}` : p.data.name },
+      tooltip: { renderMode: 'richText', formatter: (p: any) => p.dataType === 'edge' ? `${p.data.source} ↔ ${p.data.target}\nPackets: ${p.data.value}` : p.data.name },
       animationDuration: 500,
       series: [{ type: 'graph', layout: 'force', roam: true, draggable: true, data: [...nodes.values()], links,
-        categories: [{ name: 'Network endpoint' }], edgeSymbol: ['none', 'arrow'], edgeSymbolSize: 8,
+        categories: [{ name: 'Network endpoint' }], edgeSymbol: ['none', 'none'],
         label: { show: true, color: '#cbd7ea', fontSize: 10, position: 'right' },
         lineStyle: { color: '#6389ed', opacity: .55, curveness: .12 },
         force: { repulsion: 260, edgeLength: [90, 180], gravity: .12 }
@@ -182,7 +183,7 @@ function renderCharts() {
     const sorted = [...alertItems.value].sort((a,b) => a.first_ts_us - b.first_ts_us)
     timelineChart.setOption({
       grid: { left: 70, right: 24, top: 22, bottom: 42 },
-      tooltip: { trigger: 'item', formatter: (p: any) => `${p.data.name}<br/>${fmtTs(p.data.value[0])}<br/>Events: ${p.data.value[2]}` },
+      tooltip: { trigger: 'item', renderMode: 'richText', formatter: (p: any) => `${p.data.name}\n${fmtTs(p.data.value[0])}\nEvents: ${p.data.value[2]}` },
       xAxis: { type: 'value', name: '时间 (s)', axisLabel: { color: '#91a0b7', formatter: (v: number) => fmtTs(v) }, splitLine: { lineStyle: { color: '#293951' } } },
       yAxis: { type: 'category', data: ['低危', '中危', '高危'], axisLabel: { color: '#91a0b7' }, splitLine: { show: false } },
       series: [{ type: 'scatter', symbolSize: (v: number[]) => Math.max(10, Math.min(34, 8 + Math.sqrt(v[2]) * 3)),

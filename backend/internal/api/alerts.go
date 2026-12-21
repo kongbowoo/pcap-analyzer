@@ -14,6 +14,7 @@ func (s *Server) handleListPackets(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	q := r.URL.Query()
 	f := store.PacketFilter{
+		FlowID: parseInt64(q.Get("flow_id")),
 		Keyword: q.Get("keyword"),
 		IP:      q.Get("ip"),
 		After:   parseInt64(q.Get("after")),

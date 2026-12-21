@@ -12,7 +12,7 @@
             <th>协议</th>
             <th class="num">包数</th>
             <th class="num">字节</th>
-            <th class="num">起止时间</th>
+            <th class="num">起止时间</th><th>取证</th>
           </tr>
         </thead>
         <tbody>
@@ -25,7 +25,7 @@
             <td>{{ protoName(f.proto) }}</td>
             <td class="num">{{ f.pkt_count }}</td>
             <td class="num">{{ fmtBytes(f.byte_count) }}</td>
-            <td class="num mono">{{ fmtTs(f.first_ts_us) }} ~ {{ fmtTs(f.last_ts_us) }}</td>
+            <td class="num mono">{{ fmtTs(f.first_ts_us) }} ~ {{ fmtTs(f.last_ts_us) }}</td><td><button class="ghost" @click="$emit('inspect-flow', f.flow_id)">查看报文</button></td>
           </tr>
         </tbody>
       </table>
@@ -45,6 +45,7 @@ import { onMounted, ref, watch } from 'vue'
 import { api, fmtBytes, fmtTs, protoName, type FlowRow } from '../api'
 
 const props = defineProps<{ taskId: string }>()
+defineEmits<{ 'inspect-flow': [id: number] }>()
 
 const flows = ref<FlowRow[]>([])
 const offset = ref(0)

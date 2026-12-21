@@ -68,13 +68,13 @@
       <h3>证据包</h3>
       <div class="evidence">
         <button
-          v-for="seq in evidenceSeqs.slice(0, 60)"
+          v-for="seq in evidenceSeqs.slice(0, evidenceLimit)"
           :key="seq"
           class="ghost seq-btn"
           @click="$emit('jump-packet', seq)"
         >#{{ seq }}</button>
-        <span v-if="evidenceSeqs.length > 60" class="muted">
-          ... 共 {{ evidenceSeqs.length }} 个证据包
+        <span v-if="evidenceSeqs.length > evidenceLimit" class="muted">
+          <button class="ghost" @click="evidenceLimit += 60">加载更多（共 {{ evidenceSeqs.length }} 个）</button>
         </span>
       </div>
       <p class="muted hint">点击证据包编号可跳转到数据包详情</p>
@@ -95,6 +95,7 @@ const severity = ref('')
 const category = ref('')
 const categories = ['reconnaissance', 'dos', 'web_attack', 'credential_access', 'dns', 'spoofing', 'data_leak']
 const error = ref('')
+const evidenceLimit = ref(60)
 
 const evidenceSeqs = computed(() => detail.value?.alert.evidence?.packet_seqs ?? [])
 
@@ -123,6 +124,7 @@ async function load() {
 }
 
 async function openDetail(id: number) {
+  evidenceLimit.value = 60
   try {
     detail.value = await api.alertDetail(props.taskId, id)
   } catch (e) {
