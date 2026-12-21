@@ -112,6 +112,7 @@ type AlertEventRow struct {
 }
 
 type PacketFilter struct {
+	FlowID int64
 	Proto   uint8
 	IP      string
 	Port    uint16

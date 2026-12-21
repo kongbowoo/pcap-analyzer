@@ -8,15 +8,16 @@
         <option value="ICMP">ICMP</option>
         <option value="ARP">ARP</option>
       </select>
-      <input v-model="filterIP" placeholder="IP 包含..." />
+      <input v-model="filterIP" placeholder="精确 IP 地址" />
       <input v-model.number="filterPort" type="number" placeholder="端口" class="port" />
-      <input v-model="keyword" placeholder="过滤（协议名/IP）..." class="kw" />
+      <input v-model="keyword" placeholder="端口关键字" class="kw" />
       <button class="ghost" @click="applyFilter">筛选</button>
       <button class="ghost" @click="resetFilter">重置</button>
+      <button v-if="flowFilter" class="ghost" @click="resetFilter">会话 #{{ flowFilter }} ×</button>
       <span class="muted result">共 {{ total.toLocaleString() }} 包</span>
     </div>
 
-    <div class="table-wrap panel">
+    <div class="inspection-grid"><div class="packet-list"><div class="table-wrap panel">
       <table>
         <thead>
           <tr>
@@ -56,15 +57,17 @@
 
     <div class="pager">
       <button class="ghost" :disabled="offset === 0" @click="page(-1)">上一页</button>
-      <span class="muted">{{ offset + 1 }} - {{ Math.min(offset + limit, total) }}</span>
+      <span class="muted">{{ total ? offset + 1 : 0 }} - {{ Math.min(offset + limit, total) }}</span>
       <button class="ghost" :disabled="offset + limit >= total" @click="page(1)">下一页</button>
     </div>
 
+    </div>
     <PacketDetail
       :task-id="taskId"
       :seq="selectedSeq"
       @close="selectedSeq = undefined"
-    />
+      @inspect-flow="filterByFlow"
+    /></div>
   </section>
 </template>
 
@@ -73,8 +76,8 @@ import { onMounted, ref, watch } from 'vue'
 import { api, fmtTs, type PacketListItem } from '../api'
 import PacketDetail from '../components/PacketDetail.vue'
 
-const props = defineProps<{ taskId: string; jumpSeq?: number }>()
-const emit = defineEmits<{ 'clear-jump': [] }>()
+const props = defineProps<{ taskId: string; jumpSeq?: number; jumpFlow?: number }>()
+const emit = defineEmits<{ 'clear-jump': []; 'clear-flow': [] }>()
 
 const items = ref<PacketListItem[]>([])
 const total = ref(0)
@@ -87,8 +90,11 @@ const filterProto = ref('')
 const filterIP = ref('')
 const filterPort = ref<number | undefined>(undefined)
 const keyword = ref('')
+const flowFilter = ref<number>()
+let requestVersion = 0
 
 async function load() {
+  const version = ++requestVersion
   error.value = ''
   try {
     const resp = await api.packets(props.taskId, {
@@ -96,12 +102,15 @@ async function load() {
       ip: filterIP.value,
       port: filterPort.value,
       keyword: keyword.value,
+      flow_id: flowFilter.value,
       limit,
       offset: offset.value,
     })
+    if (version !== requestVersion) return
     items.value = resp.items
     total.value = resp.total
   } catch (e) {
+    if (version !== requestVersion) return
     error.value = e instanceof Error ? e.message : String(e)
   }
 }
@@ -112,6 +121,7 @@ function applyFilter() {
 }
 
 function resetFilter() {
+  flowFilter.value = undefined
   filterProto.value = ''
   filterIP.value = ''
   filterPort.value = undefined
@@ -129,8 +139,22 @@ watch(() => props.taskId, () => {
   selectedSeq.value = undefined
 })
 
+function filterByFlow(id: number) {
+  filterProto.value = ''; filterIP.value = ''; filterPort.value = undefined; keyword.value = ''
+  flowFilter.value = id
+  applyFilter()
+}
+watch(() => props.jumpFlow, id => {
+  if (id === undefined) return
+  selectedSeq.value = undefined
+  filterByFlow(id)
+  emit('clear-flow')
+})
 watch(() => props.jumpSeq, seq => {
   if (seq === undefined) return
+  resetFilter()
+  offset.value = Math.floor(seq / limit) * limit
+  load()
   selectedSeq.value = seq
   emit('clear-jump')
 })
@@ -149,4 +173,9 @@ tbody tr { cursor: pointer; }
 tr.selected { background: var(--accent-soft); }
 .empty { padding: 1rem; }
 .pager { display: flex; gap: 1rem; align-items: center; justify-content: center; }
+.inspection-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.packet-list { min-width: 0; display: grid; gap: 1rem; }
+.table-wrap { max-height: 65vh; overflow: auto; }
+thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+@media(max-width: 1100px) { .inspection-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
