@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+[[ $EUID == 0 && $# == 1 && $1 =~ ^[0-9a-f]{40}$ ]] || { echo "Usage: pcap-deploy <commit SHA>" >&2; exit 2; }
+release=$1
+base=/opt/pcap-analyzer
+cd "$base"
+exec 9>"$base/deploy.lock"
+flock -w 300 9
+# Only the root-owned server config is used; repository contents do not replace it.
+compose() {
+  local version=$1; shift
+  PCAP_RELEASE="$version" /usr/bin/docker compose --project-name pcap-analyzer --env-file "$base/server.env" -f "$base/compose.yml" "$@"
+}
+previous=''
+if [[ -f "$base/active-release" ]]; then
+  previous=$(cat "$base/active-release")
+  [[ $previous =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid previous release" >&2; exit 2; }
+fi
+# Stream a trusted CI-built image archive via stdin. The SSH key is restricted to this command.
+timeout 600 /usr/bin/docker image load
+/usr/bin/docker image inspect "pcap-analyzer-backend:$release" "pcap-analyzer-frontend:$release" >/dev/null
+# Verify that the two images were labeled for the requested immutable revision.
+for image in backend frontend; do
+  actual=$(/usr/bin/docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "pcap-analyzer-$image:$release")
+  [[ $actual == "$release" ]] || { echo "Unexpected image revision" >&2; exit 3; }
+done
+if compose "$release" up -d --wait --wait-timeout 120; then
+  printf '%s\n' "$release" > "$base/active-release.tmp"
+  mv -f "$base/active-release.tmp" "$base/active-release"
+  echo "Deployment healthy: $release"
+else
+  echo "New release failed health checks" >&2
+  echo "Inspect container logs directly on ECS; they are not forwarded into public CI logs." >&2
+  if [[ -n "$previous" && $previous != "$release" ]]; then
+    compose "$previous" up -d --wait --wait-timeout 120 || echo "ROLLBACK FAILED: manual intervention required" >&2
+  elif [[ -z "$previous" ]]; then
+    compose "$release" down || true
+  fi
+  exit 1
+fi
