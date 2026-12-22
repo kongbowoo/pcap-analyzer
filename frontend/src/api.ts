@@ -31,9 +31,12 @@ export interface PacketListResp {
   items: PacketListItem[]
 }
 
+export interface ByteRange { offset: number; length: number }
+
 export interface PacketLayer {
   name: string
   fields: Record<string, string>
+  ranges?: Record<string, ByteRange>
 }
 
 export interface PacketDetail {
@@ -49,6 +52,8 @@ export interface PacketDetail {
   flow_id: number
   layers: PacketLayer[]
   hex_dump: string
+  bytes_hex?: string
+  captured_bytes?: number
 }
 
 export interface FlowRow {

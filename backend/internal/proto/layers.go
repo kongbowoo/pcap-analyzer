@@ -21,6 +21,11 @@ const (
 )
 
 type Parsed struct {
+	// Frame-relative offsets; zero means the corresponding header was not located.
+	NetworkOffset   int
+	TransportOffset int
+	DNSOffset       int
+
 	EthType uint16
 	SrcMAC  string
 	DstMAC  string
@@ -80,6 +85,7 @@ type IPv6Info struct {
 }
 
 type TCPInfo struct {
+	HeaderLen int
 	SrcPort uint16
 	DstPort uint16
 	Seq     uint32
@@ -135,6 +141,7 @@ func Parse(data []byte) *Parsed {
 		offset += 4
 	}
 	p.EthType = ethertype
+	p.NetworkOffset = offset
 
 	switch ethertype {
 	case ethTypeARP:
@@ -171,6 +178,7 @@ func (p *Parsed) parseIPv4(b []byte) {
 	if fragOffset != 0 {
 		return
 	}
+	p.TransportOffset = p.NetworkOffset + ihl
 	p.parseL4(int(b[9]), b[ihl:])
 }
 
@@ -184,6 +192,7 @@ func (p *Parsed) parseIPv6(b []byte) {
 	p.SrcIP = net.IP(copyBytes(b[8:24]))
 	p.DstIP = net.IP(copyBytes(b[24:40]))
 	p.IPv6 = &IPv6Info{HopLimit: b[7]}
+	p.TransportOffset = p.NetworkOffset + 40
 	p.parseL4(int(b[6]), b[40:])
 }
 
@@ -237,9 +246,20 @@ func (p *Parsed) detectDNS(l4proto int) {
 		if len(payload) < 14 {
 			return
 		}
-		payload = payload[2:]
+		messageLen := int(binary.BigEndian.Uint16(payload[:2]))
+		if messageLen < 12 || messageLen > len(payload)-2 {
+			return
+		}
+		payload = payload[2 : 2+messageLen]
 	}
 	p.DNS = parseDNS(payload)
+	if p.DNS != nil {
+		if l4proto == protoTCP {
+			p.DNSOffset = p.TransportOffset + p.TCP.HeaderLen + 2
+		} else {
+			p.DNSOffset = p.TransportOffset + 8
+		}
+	}
 }
 
 func isResponsePort(port uint16) bool { return port == 53 }
@@ -250,12 +270,10 @@ func parseTCP(b []byte) *TCPInfo {
 	}
 	dataOff := int(b[12]>>4) * 4
 	if dataOff < 20 || dataOff > len(b) {
-		dataOff = 20
-		if len(b) < 20 {
-			return nil
-		}
+		return nil
 	}
 	return &TCPInfo{
+		HeaderLen: dataOff,
 		SrcPort: binary.BigEndian.Uint16(b[0:2]),
 		DstPort: binary.BigEndian.Uint16(b[2:4]),
 		Seq:     binary.BigEndian.Uint32(b[4:8]),
