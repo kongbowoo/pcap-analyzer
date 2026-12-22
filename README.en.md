@@ -1,12 +1,18 @@
-# pcap-analyzer
+# PCAP Analyzer
 
 [简体中文](README.md) · [English](README.en.md)
 
-An offline network traffic analysis and threat-detection tool for PCAP/PCAPNG files. It provides streaming packet parsing, bidirectional flow aggregation, protocol/statistical analysis, nine categories of detection rules, packet-level evidence tracing, and HTML/JSON reports.
+[![Full-stack verification](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml/badge.svg)](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml) [![Container build and deployment](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml/badge.svg)](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml)
+
+An offline PCAP / PCAPNG workbench for network security research, traffic analysis, and network forensics. Go, SQLite, Vue 3, TypeScript, and ECharts support the workflow from capture import and protocol decoding to bidirectional flow aggregation, threat detection, and packet-level evidence tracing.
+
+[Features](#features) · [Quick start](#quick-start) · [Container deployment](#container-deployment) · [Continuous integration](#continuous-integration-and-verification) · [Architecture](docs/architecture/en.md)
+
+> **Current status:** core packet analysis, Go tests, the frontend build, and container builds have been verified. The latest browser regression after the ECharts 6 upgrade has not yet passed. ECS deployment configuration is prepared, but live server access and deployment have not been completed. See the verification records below.
 
 ## Screenshots
 
-The screenshots show the running workbench with a synthetic PCAPNG capture.
+These repository screenshots show an earlier running workbench with a synthetic PCAPNG capture, not the latest browser verification result.
 
 **Traffic overview** · Explore packet, byte, and flow totals alongside traffic trends, protocol distribution, network topology, and the security event timeline.
 
@@ -23,11 +29,14 @@ The screenshots show the running workbench with a synthetic PCAPNG capture.
 ## Features
 
 - **Input**: PCAP and PCAPNG, up to 500 MiB per file, with streaming frame reads.
-- **Protocol decoding**: Ethernet, IPv4, TCP, UDP, ARP, HTTP, and DNS.
-- **Traffic model**: bidirectional five-tuple flows, protocol events, and time/traffic statistics.
+- **Protocol decoding**: Ethernet (including VLAN/QinQ), IPv4, basic IPv6 headers, TCP, UDP, ARP, ICMP/ICMPv6, DNS, and single-packet HTTP decoding.
+- **Packet search**: filter by protocol, exact IP, port, or flow ID; highlight mapped protocol bytes in Hex and ASCII with frame-relative offset and length.
+- **Traffic model**: bidirectional five-tuple flows, protocol events, time/traffic statistics, top-flow communication topology, and security event timelines.
 - **Security detection**: port scanning, host discovery, SYN flood, SQL injection, XSS, brute force, DNS tunneling/DGA, ARP spoofing, and sensitive-data exfiltration.
 - **Evidence tracing**: alerts reference packet sequence numbers; original frames can be reread by source-file offset.
 - **Output**: Web console plus HTML and JSON reports.
+
+**Current decoding limits:** raw byte preview is limited to 1,024 bytes; full TCP stream reassembly, IPv6 extension-header chains, and cross-packet HTTP/DNS reassembly are not implemented. Rule detections are investigation leads, not standalone proof of attribution.
 
 ## Architecture at a glance
 
@@ -96,11 +105,56 @@ npm ci
 npm run build
 ~~~
 
-### Full-stack verification on GitHub Actions
+## Container deployment
 
-[View the verification workflow](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml). Pushes to main and pull requests run Go vet, Go tests, server and frontend builds, followed by a Chromium smoke test against the real API and production frontend preview. The test uploads a synthetic standard little-endian PCAP and checks byte offsets and Hex/ASCII highlighting. Desktop/mobile screenshots and logs are available in workflow artifacts. The temporary runner is not a public or persistent deployment.
+### Local Docker Compose
 
-GitHub Pages can host static frontend assets but cannot host the existing Go/SQLite API.
+Use Docker Engine 28+ and Docker Compose v2 with `up --wait`. From the repository root in Bash or WSL:
+
+~~~bash
+docker build -t pcap-analyzer-backend:local -f deploy/Dockerfile.backend .
+docker build -t pcap-analyzer-frontend:local -f deploy/Dockerfile.frontend .
+PCAP_RELEASE=local docker compose -p pcap-analyzer -f deploy/compose.yml up -d --wait
+~~~
+
+Once healthy, open [http://127.0.0.1:18080](http://127.0.0.1:18080). The Go API is not directly published on the host; Nginx serves the static frontend and proxies API traffic. SQLite and uploaded captures reside in a persistent Docker volume. Stop with `PCAP_RELEASE=local docker compose -p pcap-analyzer -f deploy/compose.yml down`; do not add `-v`.
+
+### Alibaba Cloud ECS: GitHub Actions + SSH
+
+~~~mermaid
+flowchart LR
+  G[GitHub Actions] --> B[Build Go / Vue images]
+  B --> T[Container end-to-end tests]
+  T -->|Verified and enabled| S[Restricted SSH deployment]
+  S --> N[Nginx + Vue]
+  N --> A[Go API]
+  A --> D[(SQLite / PCAP volume)]
+  U[Local browser] -->|SSH tunnel| N
+~~~
+
+- Images are tagged by Git commit SHA, transferred in a compressed archive, checked for health on the server, and the previous healthy release is attempted on failure.
+- By default, the server binds only to `127.0.0.1:18080`; access is through an encrypted SSH tunnel using a separate SSH login.
+- Dedicated CI key, trusted host-key record, and server address are managed in GitHub Environment Secrets; secrets are not stored in the repository.
+- SSH deployment is enabled only after container validation and setting repository variable `ECS_DEPLOY_ENABLED=true`.
+
+[Deployment and secure access guide](deploy/README.md) · [Deployment workflow](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml)
+
+## Continuous integration and verification
+
+| Workflow | Verification |
+|---|---|
+| [Full-stack verification](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml) | Go vet, Go tests, server and Vue builds, Chromium capture upload and byte highlighting |
+| [Container build and ECS deployment](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml) | Image builds, Compose health checks, Chromium verification, packaging and optional SSH deployment after success |
+
+Tests use synthetic captures only. Available desktop/mobile-sized screenshots and logs can be downloaded from workflow artifacts. Temporary verification runners are not persistent websites.
+
+**Verification records (2026-12-22)**
+
+- [Previous full-stack verification passed](https://github.com/kongbowoo/pcap-analyzer/actions/runs/50937626710).
+- [Full-stack verification of 03fea2c](https://github.com/kongbowoo/pcap-analyzer/actions/runs/50942859457): Go tests and frontend build passed; browser verification detected uncaught runtime errors.
+- [Container verification of 03fea2c](https://github.com/kongbowoo/pcap-analyzer/actions/runs/50942859459): image builds, startup and health checks passed; browser verification failed, and image packaging and ECS deployment were skipped.
+
+GitHub Pages can host static frontend assets only; full capture upload and analysis require the running Go API and SQLite.
 
 ## Analysis pipeline
 
@@ -121,13 +175,14 @@ flowchart LR
 
 | Method | Path | Description |
 |---|---|---|
+| GET | /api/health | Service health check |
 | POST | /api/tasks | Upload a capture and create a task |
 | GET | /api/tasks | List tasks |
 | GET | /api/tasks/{id} | Get task status and progress |
 | DELETE | /api/tasks/{id} | Delete task and analysis data |
 | GET | /api/tasks/{id}/overview | Overview statistics |
-| GET | /api/tasks/{id}/packets | Paginated packet query |
-| GET | /api/tasks/{id}/packets/{seq} | Decoded packet layers and hex dump |
+| GET | /api/tasks/{id}/packets | Paginated packet query, including flow_id filtering |
+| GET | /api/tasks/{id}/packets/{seq} | Decoded layers, raw byte preview, and field byte ranges |
 | GET | /api/tasks/{id}/flows | Query flows |
 | GET | /api/tasks/{id}/alerts | Query alerts |
 | GET | /api/tasks/{id}/alerts/{aid} | Alert details and evidence |
@@ -164,9 +219,13 @@ pcap-analyzer/
 │       ├── rule/         # Detection rule engine
 │       ├── stats/        # Statistics
 │       └── store/        # SQLite persistence
+├── .github/workflows/    # Build, end-to-end tests and ECS deployment
+├── deploy/               # Docker, Nginx, SSH deployment scripts
 ├── frontend/
+│   ├── tests/            # Chromium full-stack verification
 │   └── src/
 │       ├── api.ts        # Typed API client
+│       ├── components/   # Packet inspector and components
 │       ├── views/        # Task, packet, flow, alert, and report views
 │       └── style.css     # Global styles
 └── docs/
@@ -178,4 +237,4 @@ This tree illustrates responsibility boundaries; consult the repository for the 
 
 ## Security and data handling
 
-PCAP files may contain identifiers, request parameters, cookies, or other sensitive information. Only analyze data you are authorized to handle, and protect the upload directory and SQLite database. For production deployments, add authentication, access control, upload limits, and HTTPS at an API gateway or reverse proxy.
+PCAP files may contain identifiers, request parameters, cookies, or other sensitive information. Only analyze data you are authorized to handle, and protect the upload directory and SQLite database. Keep private-mode endpoints bound to loopback and use a trusted SSH tunnel. Private mode has no application-level login and must not be published directly. Public deployment requires authentication, authorization, access controls, upload limits, trusted HTTPS, and a security review.
