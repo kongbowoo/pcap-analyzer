@@ -1,12 +1,18 @@
-# pcap-analyzer
+# PCAP Analyzer
 
 [简体中文](README.md) · [English](README.en.md)
 
-面向离线 PCAP/PCAPNG 文件的流量分析与攻击检测工具，支持流式解析、双向会话聚合、协议与统计分析、9 类攻击特征检测，以及带证据包回溯的 HTML/JSON 报告。
+[![全栈验证](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml/badge.svg)](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml) [![容器构建与部署](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml/badge.svg)](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml)
+
+面向网络安全研究、流量分析与离线取证的 PCAP / PCAPNG 分析工作台。基于 Go、SQLite、Vue 3、TypeScript 和 ECharts，提供从抓包导入、协议解码、双向会话聚合到安全检测与原始报文证据回溯的一体化流程。
+
+[功能特性](#功能特性) · [配置与启动](#快速开始) · [容器部署](#容器部署) · [持续集成](#持续集成与验收) · [架构设计](docs/architecture/zh-CN.md)
+
+> **当前状态**：基础报文分析、Go 测试及前端/容器构建已验证；ECharts 6 升级后的最新浏览器回归尚未通过。ECS 部署配置已就绪，尚未完成实际服务器接入或发布。详见下方持续集成记录。
 
 ## 界面截图
 
-截图来自实际运行的工作台，使用合成 PCAPNG 流量。
+以下为仓库此前实际运行的工作台截图，使用合成 PCAPNG 流量；不代表最新版本的浏览器验收结果。
 
 **流量概览** · 查看包数、字节数和会话数，结合时间趋势、协议分布、通信拓扑和安全事件时间线分析抓包。
 
@@ -23,11 +29,14 @@
 ## 功能特性
 
 - **输入格式**：PCAP / PCAPNG，单个文件最大 500 MiB，后台逐帧读取。
-- **协议解析**：Ethernet、IPv4、TCP、UDP、ARP、HTTP、DNS。
-- **流量建模**：双向五元组会话、协议事件、时间与流量统计。
+- **协议解析**：Ethernet（含 VLAN/QinQ）、IPv4、IPv6 基本头、TCP、UDP、ARP、ICMP/ICMPv6、DNS，以及单报文 HTTP 解析。
+- **数据包检索**：按协议、精确 IP、端口、会话 ID 过滤；协议字段双视图高亮 Hex/ASCII，并显示帧内字节偏移和长度。
+- **流量建模**：双向五元组会话、协议事件、时间与流量统计；展示 Top 会话通信拓扑及安全事件时间线。
 - **安全检测**：端口扫描、主机发现、SYN Flood、SQL 注入、XSS、暴力破解、DNS 隧道/DGA、ARP 欺骗、敏感信息外发。
 - **证据追溯**：告警关联数据包序号，可按原始文件偏移重新读取帧。
 - **结果输出**：Web 控制台、HTML 与 JSON 报告。
+
+**当前解析边界**：原始字节预览最多 1024 字节；未实现完整 TCP 流重组、IPv6 扩展头链和跨报文 HTTP/DNS 重组。检测结果是规则命中的分析线索，不能单独作为攻击归因结论。
 
 ## 架构概览
 
@@ -96,11 +105,56 @@ npm ci
 npm run build
 ~~~
 
-### GitHub Actions 全栈验证
+## 容器部署
 
-[查看自动化验证](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml)。每次推送 main 或发起 PR，运行 Go vet、完整单元测试、服务端构建及 Vue 生产构建；随后在临时 Runner 启动 Go API 与 Vite Preview，使用 Chromium 上传标准小端的合成 PCAP，通过真实 API 和界面验证字段偏移、Hex/ASCII 高亮与清除操作。截图（桌面和手机尺寸）及服务日志保存在运行记录的 Artifacts 中。验证只使用合成报文，不上传真实抓包，不暴露公网分析 API。
+### 本地 Docker Compose
 
-GitHub Pages 只能托管静态前端，不能承载当前的 Go + SQLite 后端。本验证环境随工作流结束而销毁，并非永久在线服务。
+需要 Docker Engine 28+ 和支持 `up --wait` 的 Docker Compose v2。以下命令在仓库根目录、Bash 或 WSL 中执行：
+
+~~~bash
+docker build -t pcap-analyzer-backend:local -f deploy/Dockerfile.backend .
+docker build -t pcap-analyzer-frontend:local -f deploy/Dockerfile.frontend .
+PCAP_RELEASE=local docker compose -p pcap-analyzer -f deploy/compose.yml up -d --wait
+~~~
+
+启动成功后访问 [http://127.0.0.1:18080](http://127.0.0.1:18080)。Go API 不直接暴露在宿主机上；Nginx 负责静态前端与 API 反向代理。SQLite 数据及上传文件位于 Docker 持久化卷。停止服务时使用 `PCAP_RELEASE=local docker compose -p pcap-analyzer -f deploy/compose.yml down`，不要添加 `-v`。
+
+### 阿里云 ECS：GitHub Actions + SSH
+
+~~~mermaid
+flowchart LR
+  G[GitHub Actions] --> B[Go / Vue 镜像构建]
+  B --> T[容器端到端测试]
+  T -->|验收与启用| S[受限 SSH 部署]
+  S --> N[Nginx + Vue]
+  N --> A[Go API]
+  A --> D[(SQLite / PCAP 数据卷)]
+  U[本机浏览器] -->|SSH 隧道| N
+~~~
+
+- 支持按 Git commit SHA 标记镜像、传输压缩镜像包、远端健康检查与失败时尝试恢复上一个可用版本。
+- 默认仅绑定服务器回环地址 `127.0.0.1:18080`，通过独立的 SSH 登录账户建立加密隧道访问。
+- 专用 CI 密钥、可信主机公钥及服务器地址通过 GitHub Environment Secrets 管理；仓库不保存秘密。
+- 仅在完成容器测试、且设置仓库变量 `ECS_DEPLOY_ENABLED=true` 后，才允许工作流连接 ECS。
+
+[详细部署与安全接入指南](deploy/README.md) · [部署工作流](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml)
+
+## 持续集成与验收
+
+| 验证流程 | 验证内容 |
+|---|---|
+| [全栈验证](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml) | Go vet、Go 测试、服务端及 Vue 构建、Chromium 真实上传及字段高亮 |
+| [容器构建与部署](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml) | 镜像构建、Compose 健康检查、Chromium 验收、通过后打包及可选 SSH 部署 |
+
+测试仅使用合成抓包数据。工作流运行记录的 Artifacts 区域提供可用的桌面/手机尺寸截图及日志，临时验证环境不是永久网站。
+
+**验证记录（2026-12-22）**
+
+- [上一轮全栈验证通过](https://github.com/kongbowoo/pcap-analyzer/actions/runs/50937626710)。
+- [03fea2c 全栈验证](https://github.com/kongbowoo/pcap-analyzer/actions/runs/50942859457)：Go 测试与前端构建通过；浏览器验收发现未处理的运行时异常。
+- [03fea2c 容器验证](https://github.com/kongbowoo/pcap-analyzer/actions/runs/50942859459)：镜像构建、启动及健康检查通过；浏览器验收失败，镜像打包及 ECS 部署未执行。
+
+GitHub Pages 仅能托管静态前端；完整的抓包上传与分析功能需要运行 Go API 和 SQLite。
 
 ## 分析流水线
 
@@ -121,13 +175,14 @@ flowchart LR
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
+| GET | /api/health | 服务健康检查 |
 | POST | /api/tasks | 上传 PCAP 或 PCAPNG 文件并创建任务 |
 | GET | /api/tasks | 查询任务列表 |
 | GET | /api/tasks/{id} | 查询任务状态与进度 |
 | DELETE | /api/tasks/{id} | 删除任务及分析数据 |
 | GET | /api/tasks/{id}/overview | 概览统计 |
-| GET | /api/tasks/{id}/packets | 分页查询数据包 |
-| GET | /api/tasks/{id}/packets/{seq} | 数据包分层详情与十六进制内容 |
+| GET | /api/tasks/{id}/packets | 分页查询；支持 flow_id 会话筛选 |
+| GET | /api/tasks/{id}/packets/{seq} | 协议层、原始字节预览及字段字节范围 |
 | GET | /api/tasks/{id}/flows | 查询会话 |
 | GET | /api/tasks/{id}/alerts | 查询告警 |
 | GET | /api/tasks/{id}/alerts/{aid} | 告警详情与证据 |
@@ -164,9 +219,13 @@ pcap-analyzer/
 │       ├── rule/         # 检测规则引擎
 │       ├── stats/        # 统计计算
 │       └── store/        # SQLite 持久化
+├── .github/workflows/    # 构建、端到端验证与 ECS 部署
+├── deploy/               # Docker、Nginx、SSH 部署脚本
 ├── frontend/
+│   ├── tests/            # Chromium 全栈验收
 │   └── src/
 │       ├── api.ts        # 类型化 API 客户端
+│       ├── components/   # 报文检查器等组件
 │       ├── views/        # 任务、数据包、会话、告警、报告视图
 │       └── style.css     # 全局样式
 └── docs/
@@ -178,4 +237,4 @@ pcap-analyzer/
 
 ## 安全与数据说明
 
-PCAP 可能包含账号标识、请求参数、Cookie 或其他敏感数据。请仅分析有权处理的数据，并妥善保护上传目录与 SQLite 文件。生产部署时应在 API 网关或反向代理层增加身份认证、访问控制、上传限额和 HTTPS。
+PCAP 可能包含账号标识、请求参数、Cookie 或其他敏感数据。请仅分析有权处理的数据，并妥善保护上传目录与 SQLite 文件。私有模式应保持端口仅绑定回环地址，并使用可信 SSH 隧道。该模式没有应用级登录，禁止直接对公网开放。若需要公开服务，须另行配置身份认证、授权、访问控制、上传限额和可信 HTTPS，并完成安全评审。
