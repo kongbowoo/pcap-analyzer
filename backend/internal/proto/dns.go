@@ -6,6 +6,10 @@ import (
 )
 
 type DNSInfo struct {
+	// Encoded first-question name span (including terminator/pointer).
+	QuestionNameLen    int
+	QuestionTypeOffset int
+
 	IsResponse bool
 	ID         uint16
 	QueryName  string
@@ -31,9 +35,11 @@ func parseDNS(b []byte) *DNSInfo {
 	if qd >= 1 {
 		name, rest, ok := decodeName(b, 12)
 		if ok {
+			d.QuestionNameLen = len(b) - len(rest) - 12
 			d.QueryName = strings.ToLower(strings.TrimSuffix(name, "."))
 			d.QueryLen = len(d.QueryName)
 			if len(rest) >= 4 {
+				d.QuestionTypeOffset = len(b) - len(rest)
 				d.QueryType = binary.BigEndian.Uint16(rest[0:2])
 			}
 		}

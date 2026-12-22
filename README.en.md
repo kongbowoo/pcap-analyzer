@@ -12,7 +12,7 @@ The screenshots show the running workbench with a synthetic PCAPNG capture.
 
 ![Traffic overview with traffic trends, protocol distribution, network topology, and the security event timeline](docs/screenshots/overview.png)
 
-**Packet search** · Filter by protocol, IP address, or port, then select a packet to inspect its decoded layers and raw hex dump.
+**Packet search** · Filter by protocol, IP address, or port, then select a packet to inspect its decoded layers and raw hex dump. Select a mapped field to highlight its encoded bytes in both Hex and ASCII, with frame-relative offset and length. VLAN tags, variable IPv4/TCP headers, and the first DNS question are accounted for; derived values are not assigned synthetic offsets. The byte preview is limited to 1,024 bytes.
 
 ![Packet list and the selected packet's protocol layers and hex dump](docs/screenshots/packets.png)
 

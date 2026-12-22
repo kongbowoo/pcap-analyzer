@@ -14,27 +14,66 @@
       <h3>协议层 / Protocol layers</h3>
       <details v-for="(layer, index) in detail.layers || []" :key="detail.seq + ':' + index" open>
         <summary>{{ layer.name }} <span class="muted">{{ Object.keys(layer.fields).length }} 字段</span></summary>
-        <dl><template v-for="(value, name) in layer.fields" :key="name"><dt>{{ name }}</dt><dd>{{ value }}</dd></template></dl>
+        <div class="fields">
+          <template v-for="(value, name) in layer.fields" :key="name">
+            <button v-if="layer.ranges?.[name]" class="field selectable" :class="{ selected: selection?.key === index + ':' + name }"
+              :aria-pressed="selection?.key === index + ':' + name" @click="selectField(index, name, layer.ranges?.[name])">
+              <span>{{ name }}</span><strong>{{ value }}</strong>
+            </button>
+            <div v-else class="field"><span>{{ name }}</span><strong>{{ value }}</strong></div>
+          </template>
+        </div>
       </details>
       <p v-if="!detail.layers?.length" class="muted">无可解析的协议层。</p>
       <h3>原始字节 / Hex &amp; ASCII</h3>
-      <p v-if="detail.length > 1024" class="muted">当前接口仅提供前 1024 字节预览。</p>
-      <pre class="hex mono">{{ detail.hex_dump }}</pre>
+      <p v-if="(detail.captured_bytes ?? detail.length) > 1024" class="muted">仅显示已捕获报文的前 1024 字节。</p>
+      <div v-if="selection" class="selection-info" role="status">
+        <span>偏移 0x{{ offsetHex(selection.range.offset) }} · {{ selection.range.length }} 字节{{ selection.range.offset + selection.range.length > bytes.length ? '（部分或全部超出预览）' : '' }}</span>
+        <button class="ghost" @click="selection = null">清除</button>
+      </div>
+      <p v-else-if="detail.bytes_hex !== undefined" class="muted">选择带字节位置的协议字段，即可定位原始数据。</p>
+      <div v-if="detail.bytes_hex !== undefined" ref="hexPane" class="hex mono" tabindex="0" aria-label="报文十六进制与 ASCII">
+        <div v-for="(line, i) in lines" :key="i" class="hex-row" :data-offset="i * 16">
+          <span class="offset">{{ offsetHex(i * 16) }}</span>
+          <span class="hex-values"><span v-for="(byte, j) in line" :key="j" class="octet" :class="{ marked: highlighted(i * 16 + j), split: j === 7 }">{{ byte }}</span></span>
+          <span class="ascii"><span v-for="(byte, j) in line" :key="j" :class="{ marked: highlighted(i * 16 + j) }">{{ ascii(byte) }}</span></span>
+        </div>
+      </div>
+      <pre v-else class="hex mono">{{ detail.hex_dump }}</pre>
     </template>
   </div>
 </template>
 <script setup lang="ts">
-import { watch, ref } from 'vue'
-import { api, fmtTs, type PacketDetail } from '../api'
+import { watch, ref, computed, nextTick } from 'vue'
+import { api, fmtTs, type PacketDetail, type ByteRange } from '../api'
 const props = defineProps<{ taskId: string; seq: number | undefined }>()
 defineEmits<{ close: []; 'inspect-flow': [id: number] }>()
 const detail = ref<PacketDetail | null>(null)
 const error = ref('')
 const loading = ref(false)
+const selection = ref<{ key: string; range: ByteRange } | null>(null)
+const hexPane = ref<HTMLElement | null>(null)
+const bytes = computed(() => detail.value?.bytes_hex?.match(/[0-9a-f]{2}/gi) ?? [])
+const lines = computed(() => Array.from({ length: Math.ceil(bytes.value.length / 16) }, (_, i) => bytes.value.slice(i * 16, i * 16 + 16)))
+const offsetHex = (n: number) => n.toString(16).padStart(4, '0')
+const ascii = (byte: string) => { const n = parseInt(byte, 16); return n >= 32 && n <= 126 ? String.fromCharCode(n) : '.' }
+function highlighted(index: number) {
+  const range = selection.value?.range
+  return !!range && index >= range.offset && index < range.offset + range.length
+}
+async function selectField(index: number, name: string, range: ByteRange | undefined) {
+  if (!range) return
+  const key = index + ':' + name
+  selection.value = selection.value?.key === key ? null : { key, range }
+  await nextTick()
+  if (selection.value?.key !== key || range.offset >= bytes.value.length) return
+  const line = hexPane.value?.querySelector<HTMLElement>('[data-offset="' + Math.floor(range.offset / 16) * 16 + '"]')
+  line?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
 watch(() => [props.taskId, props.seq] as const, async ([id, seq], _, onCleanup) => {
   let cancelled = false
   onCleanup(() => { cancelled = true })
-  detail.value = null; error.value = ''; loading.value = false
+  selection.value = null; detail.value = null; error.value = ''; loading.value = false
   if (seq === undefined) return
   loading.value = true
   try {
@@ -56,8 +95,19 @@ h3 { margin: 1.15rem 0 .6rem; font-size: .85rem; color: var(--text-dim); }
 details { border: 1px solid var(--border); margin: .4rem 0; border-radius: 5px; }
 summary { cursor: pointer; padding: .6rem; color: var(--text); background: var(--panel-2); }
 summary .muted { float: right; }
-dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: .4rem; padding: .65rem; margin: 0; font-family: var(--mono); font-size: .75rem; }
-dt { color: var(--text-dim); overflow-wrap: anywhere; } dd { margin: 0; overflow-wrap: anywhere; }
-.hex { background: var(--bg); padding: .8rem; overflow: auto; white-space: pre; line-height: 1.65; }
+.fields { padding: .3rem; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: .5rem; padding: .4rem .5rem; width: 100%; text-align: left; font: .75rem var(--mono); color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 3px; overflow-wrap: anywhere; }
+.field span { color: var(--text-dim); } .field strong { font-weight: 400; }
+.selectable { cursor: pointer; } .selectable:hover, .selectable:focus-visible { border-color: #64b5f6; }
+.field.selected { background: #183c58; border-color: #64b5f6; }
+.selection-info { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; font-size: .75rem; color: var(--text); }
+.hex-row { display: grid; grid-template-columns: 5ch 50ch 16ch; gap: 1ch; min-width: max-content; }
+.offset { color: var(--text-dim); }
+.hex-values { display: flex; gap: 1ch; }
+.octet { width: 2ch; flex: 0 0 2ch; }
+.octet.split { margin-right: 1ch; }
+.ascii { white-space: pre; }
+.marked { background: #90caf9; color: #10243a; border-radius: 2px; }
+.hex { background: var(--bg); padding: .8rem; overflow: auto; white-space: pre; line-height: 1.65; max-height: 24rem; font-size: .72rem; }
 @media(max-width:1100px) { .inspector { position: static; max-height: none; } }
 </style>

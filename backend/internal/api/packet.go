@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/hex"
 	"fmt"
 	"net"
 	"strings"
@@ -43,8 +44,9 @@ type packetListItem struct {
 }
 
 type layer struct {
-	Name   string            `json:"name"`
-	Fields map[string]string `json:"fields"`
+	Name   string               `json:"name"`
+	Fields map[string]string    `json:"fields"`
+	Ranges map[string]byteRange `json:"ranges,omitempty"`
 }
 
 type packetDetail struct {
@@ -60,6 +62,8 @@ type packetDetail struct {
 	FlowID     int64   `json:"flow_id"`
 	Layers     []layer `json:"layers"`
 	HexDump    string  `json:"hex_dump"`
+	BytesHex string `json:"bytes_hex"`
+	CapturedBytes int `json:"captured_bytes"`
 }
 
 func toListItem(p store.PacketRow) packetListItem {
@@ -123,20 +127,18 @@ func parsePacketDTO(data []byte, row store.PacketRow, origLen uint32) packetDeta
 	}
 
 	if p.DstMAC != "" {
-		detail.Layers = append(detail.Layers, layer{
-			Name: "Ethernet",
-			Fields: map[string]string{
-				"src_mac": p.SrcMAC, "dst_mac": p.DstMAC,
-				"ethertype": fmt.Sprintf("0x%04x", p.EthType),
-			},
-		})
+		fields := map[string]string{"src_mac": p.SrcMAC, "dst_mac": p.DstMAC}
+		if p.NetworkOffset >= 14 {
+			fields["ethertype"] = fmt.Sprintf("0x%04x", p.EthType)
+		}
+		detail.Layers = append(detail.Layers, layer{Name: "Ethernet", Fields: fields})
 	}
 	if p.IPv4 != nil {
 		detail.Layers = append(detail.Layers, layer{
 			Name: "IPv4",
 			Fields: map[string]string{
 				"src": p.SrcIP.String(), "dst": p.DstIP.String(),
-				"ttl": fmt.Sprint(p.IPv4.TTL), "proto": protoName(p.L4Proto),
+				"ttl": fmt.Sprint(p.IPv4.TTL), "proto": protoName(data[p.NetworkOffset+9]),
 			},
 		})
 	} else if p.IPv6 != nil {
@@ -144,7 +146,7 @@ func parsePacketDTO(data []byte, row store.PacketRow, origLen uint32) packetDeta
 			Name: "IPv6",
 			Fields: map[string]string{
 				"src": p.SrcIP.String(), "dst": p.DstIP.String(),
-				"hop_limit": fmt.Sprint(p.IPv6.HopLimit), "proto": protoName(p.L4Proto),
+				"hop_limit": fmt.Sprint(p.IPv6.HopLimit), "next_header": protoName(data[p.NetworkOffset+6]),
 			},
 		})
 	}
@@ -164,7 +166,7 @@ func parsePacketDTO(data []byte, row store.PacketRow, origLen uint32) packetDeta
 			Fields: map[string]string{
 				"src_port": fmt.Sprint(p.TCP.SrcPort), "dst_port": fmt.Sprint(p.TCP.DstPort),
 				"seq": fmt.Sprint(p.TCP.Seq), "ack": fmt.Sprint(p.TCP.Ack),
-				"flags": tcpFlagNames(p.TCP.Flags), "payload_len": fmt.Sprint(len(p.TCP.Payload)),
+				"flags": tcpFlagNames(p.TCP.Flags), "window": fmt.Sprint(p.TCP.Window), "payload_len": fmt.Sprint(len(p.TCP.Payload)),
 			},
 		})
 	}
@@ -184,15 +186,18 @@ func parsePacketDTO(data []byte, row store.PacketRow, origLen uint32) packetDeta
 		})
 	}
 	if p.DNS != nil {
-		detail.Layers = append(detail.Layers, layer{
-			Name: "DNS",
-			Fields: map[string]string{
-				"type": dnsTypeName(p.DNS.IsResponse),
-				"query": p.DNS.QueryName,
-				"query_type": fmt.Sprint(p.DNS.QueryType),
-				"answers": fmt.Sprint(p.DNS.Answers),
-			},
-		})
+		fields := map[string]string{
+			"type": dnsTypeName(p.DNS.IsResponse),
+			"id": fmt.Sprintf("0x%04x", p.DNS.ID),
+			"answers": fmt.Sprint(p.DNS.Answers),
+		}
+		if p.DNS.QuestionNameLen > 0 {
+			fields["query"] = p.DNS.QueryName
+		}
+		if p.DNS.QuestionTypeOffset > 0 {
+			fields["query_type"] = fmt.Sprint(p.DNS.QueryType)
+		}
+		detail.Layers = append(detail.Layers, layer{Name: "DNS", Fields: fields})
 	}
 	if p.HTTP != nil {
 		summary := "响应"
@@ -208,6 +213,13 @@ func parsePacketDTO(data []byte, row store.PacketRow, origLen uint32) packetDeta
 	}
 
 	detail.HexDump = hexDump(data, hexDumpLimit)
+	detail.CapturedBytes = len(data)
+	n := len(data)
+	if n > hexDumpLimit {
+		n = hexDumpLimit
+	}
+	detail.BytesHex = hex.EncodeToString(data[:n])
+	attachRanges(&detail, p, len(data))
 	return detail
 }
 
