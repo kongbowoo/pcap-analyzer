@@ -10,19 +10,13 @@ import (
 
 func buildPcap(t *testing.T, byteOrder binary.ByteOrder, ns bool, pktLens []int, truncateTail int) []byte {
 	t.Helper()
-	magic := uint32(magicLEus)
-	if byteOrder == binary.BigEndian {
-		magic = magicBEus
-	}
+	magic := uint32(0xa1b2c3d4)
 	if ns {
-		if byteOrder == binary.BigEndian {
-			magic = magicBEns
-		} else {
-			magic = magicLEns
-		}
+		magic = 0xa1b23c4d
 	}
 	var buf bytes.Buffer
-	binary.Write(&buf, binary.BigEndian, magic)
+	// Write the canonical magic in the file's own byte order, independently of parser constants.
+	binary.Write(&buf, byteOrder, magic)
 	hdr := make([]byte, 20)
 	byteOrder.PutUint16(hdr[0:2], 2)
 	byteOrder.PutUint16(hdr[2:4], 4)

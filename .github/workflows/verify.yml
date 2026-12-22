@@ -1,0 +1,74 @@
+name: Full-stack verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Go vet, tests and server build
+        working-directory: backend
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+          go build -o "$RUNNER_TEMP/pcap-server" ./cmd/server
+      - name: Production frontend build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Install browser for end-to-end checks
+        working-directory: frontend
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Start full stack and verify a real upload
+        working-directory: frontend
+        run: |
+          mkdir -p "$RUNNER_TEMP/pcap-smoke"
+          export SMOKE_OUTPUT="$RUNNER_TEMP/pcap-smoke"
+          SERVER_ADDR=127.0.0.1:8080 DATA_DIR="$RUNNER_TEMP/pcap-data" "$RUNNER_TEMP/pcap-server" > "$SMOKE_OUTPUT/backend.log" 2>&1 &
+          backend_pid=$!
+          ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4173 --strictPort > "$SMOKE_OUTPUT/frontend.log" 2>&1 &
+          frontend_pid=$!
+          trap 'kill "$backend_pid" "$frontend_pid" 2>/dev/null || true' EXIT
+          for url in http://127.0.0.1:8080/api/health http://127.0.0.1:4173/api/health; do
+            for i in {1..60}; do
+              if curl --fail --silent "$url" > /dev/null; then break; fi
+              sleep 1
+            done
+            curl --fail --silent "$url"
+          done
+          node tests/smoke.mjs
+      - name: Upload screenshots and server logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-stack-verification
+          path: ${{ runner.temp }}/pcap-smoke
+          if-no-files-found: ignore
+          retention-days: 7

@@ -96,6 +96,12 @@ npm ci
 npm run build
 ~~~
 
+### GitHub Actions 全栈验证
+
+[查看自动化验证](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml)。每次推送 main 或发起 PR，运行 Go vet、完整单元测试、服务端构建及 Vue 生产构建；随后在临时 Runner 启动 Go API 与 Vite Preview，使用 Chromium 上传标准小端的合成 PCAP，通过真实 API 和界面验证字段偏移、Hex/ASCII 高亮与清除操作。截图（桌面和手机尺寸）及服务日志保存在运行记录的 Artifacts 中。验证只使用合成报文，不上传真实抓包，不暴露公网分析 API。
+
+GitHub Pages 只能托管静态前端，不能承载当前的 Go + SQLite 后端。本验证环境随工作流结束而销毁，并非永久在线服务。
+
 ## 分析流水线
 
 ~~~mermaid

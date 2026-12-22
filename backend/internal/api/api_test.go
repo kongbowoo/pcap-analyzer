@@ -48,6 +48,7 @@ func buildTCPPayload(srcPort, dstPort uint16, flags byte, payload []byte) []byte
 	binary.BigEndian.PutUint16(b[2:4], dstPort)
 	binary.BigEndian.PutUint32(b[4:8], 1000)
 	binary.BigEndian.PutUint32(b[8:12], 2000)
+	b[12] = 5 << 4
 	b[13] = flags
 	copy(b[20:], payload)
 	return b
@@ -56,7 +57,7 @@ func buildTCPPayload(srcPort, dstPort uint16, flags byte, payload []byte) []byte
 func buildPcap(frames [][]byte) []byte {
 	var buf bytes.Buffer
 	h := make([]byte, 24)
-	binary.BigEndian.PutUint32(h[0:4], 0xa1b2c3d4)
+	binary.LittleEndian.PutUint32(h[0:4], 0xa1b2c3d4)
 	binary.LittleEndian.PutUint16(h[4:6], 2)
 	binary.LittleEndian.PutUint16(h[6:8], 4)
 	binary.LittleEndian.PutUint32(h[16:20], 65535)
