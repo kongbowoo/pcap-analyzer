@@ -1,0 +1,90 @@
+name: Container build and ECS deployment
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pcap-ecs-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build versioned images
+        run: |
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "pcap-analyzer-backend:$GITHUB_SHA" -f deploy/Dockerfile.backend .
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "pcap-analyzer-frontend:$GITHUB_SHA" -f deploy/Dockerfile.frontend .
+      - name: Install smoke test browser
+        working-directory: frontend
+        run: |
+          npm ci
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Verify container stack
+        env:
+          PCAP_RELEASE: ${{ github.sha }}
+          SMOKE_URL: http://127.0.0.1:18080
+          SMOKE_OUTPUT: ${{ runner.temp }}/container-smoke
+        run: |
+          mkdir -p "$SMOKE_OUTPUT"
+          trap 'docker compose -f "$GITHUB_WORKSPACE/deploy/compose.yml" logs > "$SMOKE_OUTPUT/compose.log" 2>&1 || true; docker compose -f "$GITHUB_WORKSPACE/deploy/compose.yml" down -v || true' EXIT
+          docker compose -f deploy/compose.yml up -d --wait --wait-timeout 120
+          curl -fsS "$SMOKE_URL/api/health"
+          cd frontend
+          node tests/smoke.mjs
+          cd ..
+      - name: Save verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-smoke
+          path: ${{ runner.temp }}/container-smoke
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Package verified images
+        run: |
+          docker save "pcap-analyzer-backend:$GITHUB_SHA" "pcap-analyzer-frontend:$GITHUB_SHA" | gzip -1 > "$RUNNER_TEMP/images.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-images
+          path: ${{ runner.temp }}/images.tar.gz
+          retention-days: 2
+  deploy:
+    needs: container
+    if: github.ref == 'refs/heads/main' && vars.ECS_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: ecs-production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-images
+          path: ${{ runner.temp }}/release
+      - name: Deploy over verified SSH
+        env:
+          HOST: ${{ secrets.ECS_HOST }}
+          PORT: ${{ secrets.ECS_SSH_PORT }}
+          KEY: ${{ secrets.ECS_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.ECS_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${HOST:?ECS_HOST missing}" "${KEY:?ECS_SSH_PRIVATE_KEY missing}" "${KNOWN_HOSTS:?ECS_SSH_KNOWN_HOSTS missing}"
+          [[ "$HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
+          PORT=${PORT:-22}
+          [[ "$PORT" =~ ^[0-9]+$ ]]
+          umask 077
+          identity=$(mktemp)
+          hosts=$(mktemp)
+          trap 'rm -f "$identity" "$hosts"' EXIT
+          printf '%s\n' "$KEY" > "$identity"
+          printf '%s\n' "$KNOWN_HOSTS" > "$hosts"
+          ssh -T -p "$PORT" -i "$identity" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$hosts" -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "pcapdeploy@$HOST" "deploy $GITHUB_SHA" < "$RUNNER_TEMP/release/images.tar.gz"

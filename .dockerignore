@@ -1,0 +1,14 @@
+.git
+.github
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+**/data
+**/*.pcap
+**/*.pcapng
+**/*.cap
+**/*.db
+**/*.db-*
+**/.env
+**/.env.*
+**/smoke-output
