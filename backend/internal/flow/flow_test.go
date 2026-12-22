@@ -33,6 +33,7 @@ func tcpPayload(srcPort, dstPort uint16, flags byte, body []byte) []byte {
 	tcp := make([]byte, 20+len(body))
 	binary.BigEndian.PutUint16(tcp[0:2], srcPort)
 	binary.BigEndian.PutUint16(tcp[2:4], dstPort)
+	tcp[12] = 5 << 4
 	tcp[13] = flags
 	copy(tcp[20:], body)
 	return tcp

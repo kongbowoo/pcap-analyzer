@@ -96,6 +96,12 @@ npm ci
 npm run build
 ~~~
 
+### Full-stack verification on GitHub Actions
+
+[View the verification workflow](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml). Pushes to main and pull requests run Go vet, Go tests, server and frontend builds, followed by a Chromium smoke test against the real API and production frontend preview. The test uploads a synthetic standard little-endian PCAP and checks byte offsets and Hex/ASCII highlighting. Desktop/mobile screenshots and logs are available in workflow artifacts. The temporary runner is not a public or persistent deployment.
+
+GitHub Pages can host static frontend assets but cannot host the existing Go/SQLite API.
+
 ## Analysis pipeline
 
 ~~~mermaid

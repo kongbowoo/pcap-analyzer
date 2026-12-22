@@ -38,6 +38,7 @@ func buildTCP(srcPort, dstPort uint16, flags byte) []byte {
 	binary.BigEndian.PutUint16(b[2:4], dstPort)
 	binary.BigEndian.PutUint32(b[4:8], 1000)
 	binary.BigEndian.PutUint32(b[8:12], 2000)
+	b[12] = 5 << 4
 	b[13] = flags
 	return b
 }
@@ -83,8 +84,8 @@ func buildARPRequest() []byte {
 func buildPcapLE(frames [][]byte) []byte {
 	var buf bytes.Buffer
 	h := make([]byte, 24)
-	// 磁盘字节 a1 b2 c3 d4 标识小端文件（与 NewReader 的 BigEndian 探测约定一致）
-	binary.BigEndian.PutUint32(h[0:4], 0xa1b2c3d4)
+	// 磁盘字节 d4 c3 b2 a1 标识标准小端文件
+	binary.LittleEndian.PutUint32(h[0:4], 0xa1b2c3d4)
 	binary.LittleEndian.PutUint16(h[4:6], 2)
 	binary.LittleEndian.PutUint16(h[6:8], 4)
 	binary.LittleEndian.PutUint32(h[16:20], 65535)

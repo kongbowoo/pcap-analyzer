@@ -25,11 +25,21 @@
         <TaskList v-if="!currentTask" @open="openTask" />
         <template v-else>
           <div class="content-heading"><div><p class="content-kicker">{{ currentTask.filename || 'PCAP analysis task' }}</p><p class="content-description">{{ pageDescription }}</p></div><button class="ghost back-button" @click="backHome">← 返回任务</button></div>
+          <div v-if="currentTask.status === 'queued' || currentTask.status === 'running'" class="panel" role="status">
+            <h2>正在分析抓包</h2>
+            <p class="muted">{{ currentTask.stage || '等待分析' }} · {{ Math.round(currentTask.progress * 100) }}%</p>
+            <div class="progress-track"><div class="progress-fill" :style="{width: Math.round(currentTask.progress * 100) + '%'}"></div></div>
+          </div>
+          <div v-else-if="currentTask.status === 'failed'" class="panel" role="alert">
+            <h2>分析失败</h2><p class="error-text">{{ currentTask.error_message || '请检查抓包文件格式。' }}</p>
+          </div>
+          <template v-else>
           <Overview v-show="activeTab === 'overview'" :task-id="currentTask.id" :active="activeTab === 'overview'" @inspect-flow="inspectFlow" />
           <Packets v-show="activeTab === 'packets'" :task-id="currentTask.id" :jump-seq="jumpSeq" :jump-flow="jumpFlow" @clear-jump="jumpSeq = undefined" @clear-flow="jumpFlow = undefined" />
           <Flows v-show="activeTab === 'flows'" :task-id="currentTask.id" @inspect-flow="inspectFlow" />
           <Alerts v-show="activeTab === 'alerts'" :task-id="currentTask.id" @jump-packet="jumpToPacket" />
           <Report v-show="activeTab === 'report'" :task-id="currentTask.id" />
+          </template>
         </template>
       </main>
     </div>

@@ -122,7 +122,7 @@ func genPCAP(path string, size int64) error {
 
 	// pcap 全局头（LE, us）
 	hdr := make([]byte, 24)
-	binary.BigEndian.PutUint32(hdr[0:4], 0xa1b2c3d4)
+	binary.LittleEndian.PutUint32(hdr[0:4], 0xa1b2c3d4)
 	binary.LittleEndian.PutUint16(hdr[4:6], 2)
 	binary.LittleEndian.PutUint16(hdr[6:8], 4)
 	binary.LittleEndian.PutUint32(hdr[16:20], 65535)
@@ -204,6 +204,7 @@ func tcpSeg(sport, dport uint16, flags byte, payload []byte) []byte {
 	binary.BigEndian.PutUint16(b[2:4], dport)
 	binary.BigEndian.PutUint32(b[4:8], 1000)
 	binary.BigEndian.PutUint32(b[8:12], 2000)
+	b[12] = 5 << 4
 	b[13] = flags
 	copy(b[20:], payload)
 	return b

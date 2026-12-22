@@ -8,10 +8,10 @@ import (
 )
 
 const (
-	magicLEus = 0xa1b2c3d4
-	magicLEns = 0xa1b23c4d
-	magicBEus = 0xd4c3b2a1
-	magicBEns = 0x4d3cb2a1
+	magicLEus = 0xd4c3b2a1
+	magicLEns = 0x4d3cb2a1
+	magicBEus = 0xa1b2c3d4
+	magicBEns = 0xa1b23c4d
 	shbMagic  = 0x1a2b3c4d
 
 	maxSnaplen  = 4 << 20
