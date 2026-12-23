@@ -5,10 +5,10 @@
         <span class="brand-mark">P</span><span class="brand-copy"><strong>PCAP ANALYZER</strong><small>NETWORK FORENSICS</small></span>
       </button>
       <div class="side-label">WORKSPACE</div>
-      <button class="side-link" :class="{ active: !currentTask }" @click="backHome"><span class="nav-icon">▦</span><span>分析任务</span></button>
+      <button class="side-link" aria-label="分析任务" title="分析任务" :class="{ active: !currentTask }" @click="backHome"><span class="nav-icon">▦</span><span>分析任务</span></button>
       <template v-if="currentTask">
         <div class="side-label">TRAFFIC INSPECTION</div>
-        <button v-for="tab in tabs" :key="tab.key" class="side-link" :class="{ active: activeTab === tab.key }" @click="activeTab = tab.key">
+        <button v-for="tab in tabs" :key="tab.key" class="side-link" :aria-label="tab.label" :title="tab.label" :class="{ active: activeTab === tab.key }" @click="activeTab = tab.key">
           <span class="nav-icon">{{ tab.icon }}</span><span>{{ tab.label }}</span>
         </button>
       </template>
