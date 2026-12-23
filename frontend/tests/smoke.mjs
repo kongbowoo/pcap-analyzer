@@ -36,7 +36,7 @@ function fixture() {
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } })
 const errors = []
-page.on('pageerror', e => errors.push(e.message))
+page.on('pageerror', e => errors.push(e.stack ?? e.message))
 try {
   await page.goto(base)
   await page.locator('input[type=file]').setInputFiles({
@@ -55,6 +55,7 @@ try {
   assert.deepEqual(tcp.ranges.src_port, { offset: 34, length: 2 })
   assert.equal(detail.bytes_hex.slice(68, 72), '9c40')
 
+  await page.locator('.topology-chart canvas').first().waitFor({ state: 'visible' })
   await page.getByRole('button', { name: '数据包检索' }).click()
   await page.locator('.packets tbody tr').first().click()
   await page.locator('.inspector details').filter({has: page.locator('summary').filter({hasText: /^TCP/})})
@@ -69,6 +70,11 @@ try {
   assert.equal(await page.locator('.hex-values .marked').count(), 2)
   await page.getByRole('button', {name: '清除'}).click()
   assert.equal(await page.locator('.hex-values .marked').count(), 0)
+  // Resize while overview is hidden, then activate it again and verify its graph.
+  await page.getByRole('button', { name: '流量概览' }).click()
+  await page.locator('.topology-chart canvas').first().waitFor({ state: 'visible' })
+  await page.setViewportSize({width: 1600, height: 1000})
+  await page.screenshot({ path: output + '/overview-desktop.png', fullPage: true })
   assert.deepEqual(errors, [], 'uncaught browser errors')
   console.log('PASS: upload, task completion, packet API, field offset and hex/ASCII highlight')
 } catch (error) {

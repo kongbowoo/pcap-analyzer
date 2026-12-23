@@ -122,8 +122,19 @@ const duration = computed(() => {
   return fmtTs(ov.value.last_ts_us - ov.value.first_ts_us)
 })
 
+function canRender() {
+  return props.active && !!trendEl.value?.clientWidth && !!trendEl.value.clientHeight
+}
+
+function disposeCharts() {
+  trendChart?.dispose(); trendChart = undefined
+  protoChart?.dispose(); protoChart = undefined
+  topologyChart?.dispose(); topologyChart = undefined
+  timelineChart?.dispose(); timelineChart = undefined
+}
+
 function renderCharts() {
-  if (!ov.value) return
+  if (!ov.value || !canRender()) return
   if (trendEl.value) {
     trendChart?.dispose()
     trendChart = init(trendEl.value)
@@ -152,7 +163,7 @@ function renderCharts() {
       ],
     })
   }
-  if (topologyEl.value) {
+  if (topologyEl.value && ov.value.top_flows.length) {
     topologyChart?.dispose()
     topologyChart = init(topologyEl.value)
     const nodes = new Map<string, { id: string; name: string; symbolSize: number; category: number }>()
@@ -176,6 +187,9 @@ function renderCharts() {
         force: { repulsion: 260, edgeLength: [90, 180], gravity: .12 }
       }]
     })
+  } else {
+    topologyChart?.dispose()
+    topologyChart = undefined
   }
   if (timelineEl.value && alertItems.value.length) {
     timelineChart?.dispose()
@@ -214,6 +228,9 @@ function renderCharts() {
 }
 
 function onResize() {
+  // ECharts 6 graph view transforms are singular in a display:none container.
+  if (!canRender()) return
+  if (!trendChart) { renderCharts(); return }
   trendChart?.resize()
   protoChart?.resize()
   topologyChart?.resize()
@@ -228,6 +245,7 @@ async function load() {
   try {
     const [o, t, alerts] = await Promise.all([api.overview(props.taskId), api.getTask(props.taskId), api.alerts(props.taskId)])
     if (version !== loadVersion) return
+    disposeCharts()
     ov.value = o
     taskSkipped.value = t.packet_skipped
     alertItems.value = alerts.items
@@ -250,10 +268,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   loadVersion++
   window.removeEventListener('resize', onResize)
-  trendChart?.dispose()
-  protoChart?.dispose()
-  topologyChart?.dispose()
-  timelineChart?.dispose()
+  disposeCharts()
 })
 </script>
 

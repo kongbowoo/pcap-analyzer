@@ -7,7 +7,11 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    mem_limit: 640m
+    cpus: 1.0
+    pids_limit: 128
     environment:
+      GOMEMLIMIT: "480MiB"
       MAX_RUNNING_TASKS: "${MAX_RUNNING_TASKS:-1}"
     volumes:
       - analysis-data:/data
@@ -25,6 +29,9 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
     tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777"]
     depends_on:
       backend:
