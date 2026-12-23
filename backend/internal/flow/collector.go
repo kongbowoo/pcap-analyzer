@@ -32,7 +32,7 @@ func NewEventCollector(agg *Aggregator) *EventCollector {
 	}
 }
 
-func (c *EventCollector) Process(seq int64, tsUs int64, length int32, p *proto.Parsed) {
+func (c *EventCollector) Process(seq int64, tsUs int64, length int32, p *proto.Parsed) int64 {
 	flowID, _ := c.agg.Assign(p, length, tsUs)
 
 	if p.ARP != nil {
@@ -93,6 +93,7 @@ func (c *EventCollector) Process(seq int64, tsUs int64, length int32, p *proto.P
 			delete(c.pendingReq, flowID)
 		}
 	}
+	return flowID
 }
 
 func ipBytes(ip []byte) []byte {

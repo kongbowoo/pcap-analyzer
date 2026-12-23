@@ -49,6 +49,10 @@ try {
   assert.equal(task.packet_total, 2)
   const listing = await (await page.request.get(base + '/api/tasks/' + task.id + '/packets')).json()
   assert.equal(listing.total, 2)
+  const flows = await (await page.request.get(base + '/api/tasks/' + task.id + '/flows')).json()
+  assert.equal(flows.length, 1)
+  assert.equal(flows[0].pkt_count, 2)
+  assert.equal(flows[0].byte_count, 108)
   const first = listing.items[0]
   const detail = await (await page.request.get(base + '/api/tasks/' + task.id + '/packets/' + first.seq)).json()
   const tcp = detail.layers.find(l => l.name === 'TCP')
@@ -76,7 +80,7 @@ try {
   await page.setViewportSize({width: 1600, height: 1000})
   await page.screenshot({ path: output + '/overview-desktop.png', fullPage: true })
   assert.deepEqual(errors, [], 'uncaught browser errors')
-  console.log('PASS: upload, task completion, packet API, field offset and hex/ASCII highlight')
+  console.log('PASS: upload, task completion, packet API, exact flow counters, field offset and hex/ASCII highlight')
 } catch (error) {
   await page.screenshot({ path: output + '/failure.png', fullPage: true }).catch(() => {})
   throw error

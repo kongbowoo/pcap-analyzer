@@ -205,6 +205,8 @@ func TestRunPipelineEndToEnd(t *testing.T) {
 		flowIDs[f.FlowID] = true
 	}
 	nonARP := 0
+	wantPackets := make(map[int64]int64)
+	wantBytes := make(map[int64]int64)
 	for _, p := range pkts {
 		if p.Proto == 255 {
 			if p.FlowID != 0 {
@@ -213,12 +215,20 @@ func TestRunPipelineEndToEnd(t *testing.T) {
 			continue
 		}
 		nonARP++
+		wantPackets[p.FlowID]++
+		wantBytes[p.FlowID] += int64(p.Length)
 		if !flowIDs[p.FlowID] {
 			t.Fatalf("P2: packet seq %d references missing flow %d", p.Seq, p.FlowID)
 		}
 	}
 	if nonARP != 4 {
 		t.Fatalf("non-ARP packets = %d, want 4", nonARP)
+	}
+
+	for _, f := range flows {
+		if f.PktCount != wantPackets[f.FlowID] || f.ByteCount != wantBytes[f.FlowID] {
+			t.Fatalf("flow %d: packets/bytes=%d/%d, want %d/%d", f.FlowID, f.PktCount, f.ByteCount, wantPackets[f.FlowID], wantBytes[f.FlowID])
+		}
 	}
 
 	// DNS 事件入库

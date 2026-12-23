@@ -93,7 +93,7 @@ func (r *Runner) Run(ctx context.Context, taskID string) {
 
 		seq := counter.NextSeq()
 		parsed := proto.Parse(pkt.Data)
-		flowID, _ := agg.Assign(parsed, int32(len(pkt.Data)), pkt.TsOffsetUs)
+		flowID := collector.Process(seq, pkt.TsOffsetUs, int32(len(pkt.Data)), parsed)
 		counter.AddPacket(parsed.L4Proto, int32(len(pkt.Data)))
 		batch = append(batch, store.PacketRow{
 			Seq: seq, TsOffsetUs: pkt.TsOffsetUs,
@@ -102,7 +102,6 @@ func (r *Runner) Run(ctx context.Context, taskID string) {
 			Proto: parsed.L4Proto, Length: int32(len(pkt.Data)),
 			FlowID: flowID, FileOffset: pkt.FileOffset,
 		})
-		collector.Process(seq, pkt.TsOffsetUs, int32(len(pkt.Data)), parsed)
 
 		if len(batch) >= packetFlushSize {
 			if err := r.flushPackets(ctx, taskID, batch); err != nil {
