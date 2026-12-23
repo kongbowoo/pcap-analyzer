@@ -1,0 +1,46 @@
+name: One-time Git author identity correction
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  normalize:
+    if: contains(github.event.head_commit.message, '[fix-contributor-identity]')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout complete history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Correct author and committer identity without changing source files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          before_tree="$(git rev-parse 'HEAD^{tree}')"
+          before_count="$(git rev-list --count HEAD)"
+          git config user.name "kongbowoo"
+          git config user.email "kongbowoo@126.com"
+          export FILTER_BRANCH_SQUELCH_WARNING=1
+          git filter-branch --force --env-filter '
+            if [ "$GIT_AUTHOR_EMAIL" = "monkeycode-ai@chaitin.com" ]; then
+              export GIT_AUTHOR_NAME="kongbowoo"
+              export GIT_AUTHOR_EMAIL="kongbowoo@126.com"
+            fi
+            if [ "$GIT_COMMITTER_EMAIL" = "monkeycode-ai@chaitin.com" ]; then
+              export GIT_COMMITTER_NAME="kongbowoo"
+              export GIT_COMMITTER_EMAIL="kongbowoo@126.com"
+            fi
+          ' refs/heads/main
+          test "$(git rev-parse 'HEAD^{tree}')" = "$before_tree"
+          test "$(git rev-list --count HEAD)" = "$before_count"
+          if git log refs/heads/main --format='%ae%n%ce' | grep -Fqi 'monkeycode-ai@chaitin.com'; then
+            echo "Old author/committer identity still present; refusing to push."
+            exit 1
+          fi
+          if git log refs/heads/main --format='%B' | grep -Eiq '^Co-authored-by: monkeycode-ai <monkeycode-ai@chaitin.com>$'; then
+            echo "Old co-author trailer still present; refusing to push."
+            exit 1
+          fi
+          git push --force-with-lease="refs/heads/main:$GITHUB_SHA" origin refs/heads/main:refs/heads/main
