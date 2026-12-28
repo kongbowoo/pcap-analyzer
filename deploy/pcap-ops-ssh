@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+case "${SSH_ORIGINAL_COMMAND:-}" in
+  status) exec /usr/bin/sudo -n /usr/local/sbin/pcap-ops status ;;
+  health) exec /usr/bin/sudo -n /usr/local/sbin/pcap-ops health ;;
+  resources) exec /usr/bin/sudo -n /usr/local/sbin/pcap-ops resources ;;
+  *) echo 'Only status, health, or resources is allowed.' >&2; exit 2 ;;
+esac
