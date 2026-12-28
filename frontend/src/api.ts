@@ -127,12 +127,22 @@ async function handle<T>(resp: Response): Promise<T> {
       if (body.error) code = body.error
       if (body.message) msg = body.message
     } catch { /* 非 JSON 响应体 */ }
+    if (code === 'AUTH_REQUIRED') window.dispatchEvent(new Event('pcap:session-expired'))
     throw new ApiError(code, msg, resp.status)
   }
   return resp.json() as Promise<T>
 }
 
+export interface User { username: string }
+function postJSON<T>(path: string, body: unknown): Promise<T> {
+  return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => handle<T>(r))
+}
 export const api = {
+  me: () => fetch('/api/auth/me').then(r => handle<User>(r)),
+  register: (username: string, password: string) => postJSON<User>('/api/auth/register', { username, password }),
+  login: (username: string, password: string) => postJSON<User>('/api/auth/login', { username, password }),
+  logout: () => postJSON<{ok: boolean}>('/api/auth/logout', {}),
+  changePassword: (old_password: string, new_password: string) => postJSON<{ok: boolean}>('/api/auth/password', { old_password, new_password }),
   listTasks: () => fetch('/api/tasks').then(r => handle<Task[]>(r)),
 
   getTask: (id: string) => fetch(`/api/tasks/${id}`).then(r => handle<Task>(r)),

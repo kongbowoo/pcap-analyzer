@@ -27,19 +27,18 @@ func New(st *store.Store, mgr *task.Manager) *Server {
 	return &Server{st: st, mgr: mgr}
 }
 
-func RegisterRoutes(mux *http.ServeMux, s *Server) {
-	mux.HandleFunc("GET /api/health", s.handleHealth)
-	mux.HandleFunc("POST /api/tasks", s.handleUpload)
-	mux.HandleFunc("GET /api/tasks", s.handleListTasks)
-	mux.HandleFunc("GET /api/tasks/{id}", s.handleGetTask)
-	mux.HandleFunc("DELETE /api/tasks/{id}", s.handleDeleteTask)
-	mux.HandleFunc("GET /api/tasks/{id}/overview", s.handleOverview)
-	mux.HandleFunc("GET /api/tasks/{id}/packets", s.handleListPackets)
-	mux.HandleFunc("GET /api/tasks/{id}/packets/{seq}", s.handlePacketDetail)
-	mux.HandleFunc("GET /api/tasks/{id}/flows", s.handleListFlows)
-	mux.HandleFunc("GET /api/tasks/{id}/alerts", s.handleListAlerts)
-	mux.HandleFunc("GET /api/tasks/{id}/alerts/{aid}", s.handleAlertDetail)
-	mux.HandleFunc("GET /api/tasks/{id}/report", s.handleReport)
+func registerTaskRoutes(mux *http.ServeMux, s *Server, wrap func(http.HandlerFunc) http.HandlerFunc) {
+	mux.HandleFunc("POST /api/tasks", wrap(s.handleUpload))
+	mux.HandleFunc("GET /api/tasks", wrap(s.handleListTasks))
+	mux.HandleFunc("GET /api/tasks/{id}", wrap(s.handleGetTask))
+	mux.HandleFunc("DELETE /api/tasks/{id}", wrap(s.handleDeleteTask))
+	mux.HandleFunc("GET /api/tasks/{id}/overview", wrap(s.handleOverview))
+	mux.HandleFunc("GET /api/tasks/{id}/packets", wrap(s.handleListPackets))
+	mux.HandleFunc("GET /api/tasks/{id}/packets/{seq}", wrap(s.handlePacketDetail))
+	mux.HandleFunc("GET /api/tasks/{id}/flows", wrap(s.handleListFlows))
+	mux.HandleFunc("GET /api/tasks/{id}/alerts", wrap(s.handleListAlerts))
+	mux.HandleFunc("GET /api/tasks/{id}/alerts/{aid}", wrap(s.handleAlertDetail))
+	mux.HandleFunc("GET /api/tasks/{id}/report", wrap(s.handleReport))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -132,7 +131,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	t := store.Task{
-		ID: id, Filename: hdr.Filename, SizeBytes: size + 4,
+		ID: id, OwnerID: ownerID(r), Filename: hdr.Filename, SizeBytes: size + 4,
 		UploadTime: timeNow(), Status: store.StatusQueued, Stage: "queued",
 	}
 	if err := s.mgr.Submit(r.Context(), t); err != nil {
@@ -157,7 +156,7 @@ func isPcapMagic(b []byte) bool {
 }
 
 func (s *Server) handleListTasks(w http.ResponseWriter, r *http.Request) {
-	tasks, err := s.st.ListTasks(r.Context())
+	tasks, err := s.st.ListOwnedTasks(r.Context(), ownerID(r))
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 		return

@@ -8,19 +8,19 @@ import (
 
 func (s *Store) CreateTask(ctx context.Context, t Task) error {
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO tasks (id, filename, size_bytes, upload_time, status, progress, stage)
-		 VALUES (?, ?, ?, ?, ?, 0, 'queued')`,
-		t.ID, t.Filename, t.SizeBytes, t.UploadTime, string(StatusQueued))
+		`INSERT INTO tasks (id, owner_id, filename, size_bytes, upload_time, status, progress, stage)
+		 VALUES (?, ?, ?, ?, ?, ?, 0, 'queued')`,
+		t.ID, t.OwnerID, t.Filename, t.SizeBytes, t.UploadTime, string(StatusQueued))
 	return err
 }
 
 // CreateTaskWithinLimit inserts a queued task only when a slot is available.
 func (s *Store) CreateTaskWithinLimit(ctx context.Context, t Task, limit int64) (bool, error) {
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO tasks (id, filename, size_bytes, upload_time, status, progress, stage)
-		 SELECT ?, ?, ?, ?, ?, 0, 'queued'
+		`INSERT INTO tasks (id, owner_id, filename, size_bytes, upload_time, status, progress, stage)
+		 SELECT ?, ?, ?, ?, ?, ?, 0, 'queued'
 		 WHERE (SELECT COUNT(*) FROM tasks WHERE status IN (?, ?)) < ?`,
-		t.ID, t.Filename, t.SizeBytes, t.UploadTime, string(StatusQueued),
+		t.ID, t.OwnerID, t.Filename, t.SizeBytes, t.UploadTime, string(StatusQueued),
 		string(StatusQueued), string(StatusRunning), limit)
 	if err != nil {
 		return false, err
@@ -50,10 +50,24 @@ func (s *Store) GetTask(ctx context.Context, id string) (Task, error) {
 }
 
 func (s *Store) ListTasks(ctx context.Context) ([]Task, error) {
+	return s.listTasks(ctx, nil)
+}
+func (s *Store) ListOwnedTasks(ctx context.Context, owner string) ([]Task, error) {
+	return s.listTasks(ctx, &owner)
+}
+func (s *Store) OwnsTask(ctx context.Context, id, owner string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM tasks WHERE id=? AND owner_id=?", id, owner).Scan(&n)
+	return n == 1, err
+}
+func (s *Store) listTasks(ctx context.Context, owner *string) ([]Task, error) {
+	where := ""
+	args := []any{}
+	if owner != nil { where = " WHERE owner_id = ?"; args = append(args, *owner) }
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, filename, size_bytes, upload_time, status, progress, stage,
 		        packet_total, packet_skipped, parse_duration_ms, error_message
-		 FROM tasks ORDER BY upload_time DESC`)
+		 FROM tasks` + where + ` ORDER BY upload_time DESC`, args...)
 	if err != nil {
 		return nil, err
 	}

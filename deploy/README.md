@@ -3,8 +3,9 @@
 The full application runs in two containers with a persistent SQLite/upload volume.
 The only published application port defaults to **127.0.0.1:18080** on ECS.
 Use an encrypted SSH local tunnel with your normal SSH login; there is no public
-HTTP endpoint, no self-signed TLS certificate to trust, and no application-layer
-login in this private mode. Other sufficiently privileged local users can access it.
+HTTP endpoint or self-signed TLS certificate to trust. Application accounts
+are required for all capture operations. Use a current browser on localhost for
+the SSH tunnel (Secure session cookies); other deployments must use trusted HTTPS.
 Do not expose the port to the Internet. For phone/public access, configure an
 authenticated VPN or a trusted HTTPS reverse proxy separately.
 
@@ -122,3 +123,75 @@ Application/database migrations can make rollback incompatible; back up the
 data volume with the app stopped before migrations. This is single-instance
 deployment with a brief update interruption, not high availability. Limit disk
 growth, review server logs privately, and monitor CPU, RAM and free disk.
+
+
+## Multi-user authentication rollout
+
+The application uses self-registration by username, a 12-character minimum
+password, PBKDF2-HMAC-SHA256 with 600,000 iterations and unique salts, and opaque
+24-hour Secure/HttpOnly/SameSite=Strict session cookies. Password changes require
+the previous password and revoke every session for that account. Account/session
+metadata persists in /data/accounts.db (back up the database using SQLite's
+online backup API or while the backend is stopped). Capture data remains in
+/data/analyzer.db and /data/uploads with an owner ID on every new task. Existing
+tasks with an empty owner ID remain stored but hidden from all registered users;
+only an authorized operator may assign them after verifying ownership. Never
+automatically give existing tasks to the first account that registers.
+
+**Important for an existing HTTPS reverse proxy:** Deploy and verify the new
+application *while retaining the original proxy Basic authentication*. Do not
+remove that gate until the new application's unauthenticated task API returns
+401 and authenticated cross-account tests pass. Plan a fail-closed migration:
+install the independent proxy guard below before allowing public registration.
+Do not expose port 18080 or the backend container.
+
+On the HTTPS ingress (not the frontend container), confirm its Nginx build
+supports the auth_request module and preserve Host including the public port.
+In an authenticated maintenance window, configure a private subrequest to
+the application session endpoint and apply the guard to **all** task requests.
+If the old backend is restored, its missing session endpoint causes the guard
+to fail closed rather than expose old capture data. An example inside the
+existing HTTPS server block (retain TLS, rate limits and other settings):
+
+```nginx
+location = /_pcap_session_check {
+    internal;
+    proxy_pass http://127.0.0.1:18080/api/auth/me;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header Host $http_host;
+}
+location ~ ^/api/tasks(?:/|$) {
+    auth_request /_pcap_session_check;
+    proxy_pass http://127.0.0.1:18080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_request_buffering off;
+    proxy_buffering off;
+    proxy_read_timeout 120s;
+}
+location ^~ /api/auth/ {
+    proxy_pass http://127.0.0.1:18080;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto https;
+}
+location = /api/health { proxy_pass http://127.0.0.1:18080; }
+location /api/ { return 404; }
+```
+
+This is a template, not a complete replacement for the live ingress config.
+The existing server-level Basic authentication must remain in place through
+testing; remove it only after confirming the session guard and the new
+application in the running deployment. Preserve HTTPS certificate/renewal,
+request size limits, security headers, and the independent port. Apply
+per-client rate limiting to public register/login endpoints and monitor disk
+usage; self-registration increases resource consumption and is not intended
+as an unlimited anonymous public analysis service. On rollback to a version
+without application accounts, first restore the original proxy Basic gate.
+Confirm the existing unrelated services remain unchanged.
+
+Verification: register two fresh users, verify a real upload and report as the
+first, confirm the second receives 404 for every first-user task endpoint,
+change the first user's password, verify old credentials and sessions fail,
+and verify the new password still accesses only the first user's capture.
