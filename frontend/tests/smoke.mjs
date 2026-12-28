@@ -35,6 +35,20 @@ function fixture() {
 
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } })
+// Use the real browser's cookie handling for local HTTP (loopback is a
+// potentially trustworthy origin). APIRequestContext has a different policy
+// for Secure cookies on HTTP, so it cannot represent the browser session here.
+async function browserAPI(target, path, method='GET') {
+  return target.evaluate(async ({path, method}) => {
+    const r = await fetch(path, {method})
+    return {status:r.status, body:await r.json()}
+  }, {path, method})
+}
+async function getJSON(target,path){
+  const r=await browserAPI(target,path)
+  assert.equal(r.status,200,JSON.stringify(r.body))
+  return r.body
+}
 const errors = []
 page.on('pageerror', e => errors.push(e.stack ?? e.message))
 try {
@@ -49,18 +63,18 @@ try {
     name: 'ci-synthetic.pcap', mimeType: 'application/octet-stream', buffer: fixture(),
   })
   await page.locator('.task-context .st-completed').waitFor({ timeout: 60_000 })
-  const tasks = await (await page.request.get(base + '/api/tasks')).json()
+  const tasks = await getJSON(page,'/api/tasks')
   const task = tasks.find(t => t.filename === 'ci-synthetic.pcap')
   assert.equal(task?.status, 'completed')
   assert.equal(task.packet_total, 2)
-  const listing = await (await page.request.get(base + '/api/tasks/' + task.id + '/packets')).json()
+  const listing = await getJSON(page,'/api/tasks/' + task.id + '/packets')
   assert.equal(listing.total, 2)
-  const flows = await (await page.request.get(base + '/api/tasks/' + task.id + '/flows')).json()
+  const flows = await getJSON(page,'/api/tasks/' + task.id + '/flows')
   assert.equal(flows.length, 1)
   assert.equal(flows[0].pkt_count, 2)
   assert.equal(flows[0].byte_count, 108)
   const first = listing.items[0]
-  const detail = await (await page.request.get(base + '/api/tasks/' + task.id + '/packets/' + first.seq)).json()
+  const detail = await getJSON(page,'/api/tasks/' + task.id + '/packets/' + first.seq)
   const tcp = detail.layers.find(l => l.name === 'TCP')
   assert.deepEqual(tcp.ranges.src_port, { offset: 34, length: 2 })
   assert.equal(detail.bytes_hex.slice(68, 72), '9c40')
@@ -88,16 +102,16 @@ try {
   // A second browser context cannot see or access another account's capture.
   const other = await browser.newPage()
   await other.goto(base)
-  assert.equal((await other.request.get(base + '/api/tasks')).status(), 401)
+  assert.equal((await browserAPI(other,'/api/tasks')).status, 401)
   await other.getByRole('button', {name:'没有账号？注册'}).click()
   await other.getByLabel('用户名').fill('ci-other-user')
   await other.getByLabel('密码', {exact:true}).fill('ci-other-password-123')
   await other.getByLabel('确认密码').fill('ci-other-password-123')
   await other.getByRole('button', {name:'注册账号',exact:true}).click()
   await other.locator('input[type=file]').waitFor({state:'attached'})
-  assert.deepEqual(await (await other.request.get(base + '/api/tasks')).json(), [])
-  assert.equal((await other.request.get(base + '/api/tasks/' + task.id + '/report?format=json')).status(), 404)
-  assert.equal((await other.request.delete(base + '/api/tasks/' + task.id)).status(), 404)
+  assert.deepEqual(await getJSON(other,'/api/tasks'), [])
+  assert.equal((await browserAPI(other,'/api/tasks/' + task.id + '/report?format=json')).status, 404)
+  assert.equal((await browserAPI(other,'/api/tasks/' + task.id,'DELETE')).status, 404)
   await other.close()
   await page.getByRole('button',{name:'修改密码',exact:true}).click()
   await page.getByLabel('当前密码').fill('ci-smoke-password-123')
@@ -112,7 +126,7 @@ try {
   await page.getByLabel('密码',{exact:true}).fill('ci-new-password-123')
   await page.getByRole('button',{name:'登录',exact:true}).click()
   await page.locator('input[type=file]').waitFor({state:'attached'})
-  const ownTasks = await (await page.request.get(base + '/api/tasks')).json()
+  const ownTasks = await getJSON(page,'/api/tasks')
   assert.equal(ownTasks.find(t=>t.id===task.id)?.packet_total,2)
   assert.deepEqual(errors, [], 'uncaught browser errors')
   console.log('PASS: upload, task completion, packet API, exact flow counters, field offset and hex/ASCII highlight')
