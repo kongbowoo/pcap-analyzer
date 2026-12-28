@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ $EUID == 0 && $# == 1 ]] || { echo "Usage: pcap-ops <status|health|resources>" >&2; exit 2; }
+base=/opt/pcap-analyzer
+case "$1" in
+  status)
+    [[ -f "$base/active-release" ]] && printf 'active_release=%s\n' "$(cat "$base/active-release")" || echo 'active_release=not-deployed'
+    if [[ -f "$base/active-release" ]]; then
+      release=$(cat "$base/active-release")
+      [[ $release =~ ^[0-9a-f]{40}$ ]] || { echo 'invalid active release marker' >&2; exit 3; }
+      PCAP_RELEASE="$release" /usr/bin/docker compose --project-name pcap-analyzer --env-file "$base/server.env" -f "$base/compose.yml" ps --format '{{.Service}} {{.State}} {{.Health}}'
+    fi
+    ;;
+  health)
+    /usr/bin/curl --connect-timeout 3 --max-time 5 --silent --show-error --fail http://127.0.0.1:18080/api/health
+    echo
+    ;;
+  resources)
+    /usr/bin/uptime
+    /usr/bin/free -h
+    /usr/bin/df -h / /var/lib/docker
+    ;;
+  *)
+    echo 'Operation not allowed. Allowed: status, health, resources.' >&2
+    exit 2
+    ;;
+esac
