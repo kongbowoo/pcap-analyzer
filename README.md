@@ -137,7 +137,7 @@ flowchart LR
 - 专用 CI 密钥、可信主机公钥及服务器地址通过 GitHub Environment Secrets 管理；仓库不保存秘密。
 - 仅在完成容器测试、且设置仓库变量 `ECS_DEPLOY_ENABLED=true` 后，才允许工作流连接 ECS。
 
-[详细部署与安全接入指南](deploy/README.md) · [部署工作流](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml)
+[详细部署与安全接入指南](deploy/README.md) · [部署工作流](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml) · [只读远程运维接入指南](deploy/REMOTE-OPS.md) · [只读运维工作流](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/ops-ecs.yml)
 
 ## 持续集成与验收
 
