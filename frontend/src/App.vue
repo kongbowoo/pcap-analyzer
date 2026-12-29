@@ -142,4 +142,30 @@ onBeforeUnmount(() => { stopPolling(); window.removeEventListener('pcap:session-
 .content-kicker{color:var(--text);font-size:.9rem;font-weight:650;margin-bottom:.28rem}.content-description{color:var(--text-dim);font-size:.78rem}.back-button{white-space:nowrap}
 @media(max-width:850px){.sidebar{width:70px;flex-basis:70px;padding-inline:.55rem}.brand{justify-content:center;padding-inline:0}.brand-copy,.side-label,.side-link span:not(.nav-icon){display:none}.side-link{justify-content:center;padding:.8rem .4rem}.account-name{display:none}.sidebar-footer{justify-content:center;padding-inline:0}.sidebar-footer>span:not(.status-dot){display:none}.container{padding:1.2rem 1rem 2rem}.topbar{padding:1rem}}
 @media(max-width:560px){.sidebar{width:56px;flex-basis:56px}.topbar{min-height:72px;align-items:flex-start;flex-direction:column;gap:.5rem}.task-context{max-width:100%}.task-file{max-width:190px}.content-heading{align-items:flex-start}.back-button{padding:.4rem .55rem;font-size:.75rem}}
+
+/* Compact forensic workspace; preserve full labels on narrow screens. */
+@media(min-width:851px){
+.sidebar{width:212px;flex-basis:212px;padding:.85rem .7rem;position:sticky;top:0;height:100vh;overflow-y:auto}
+.brand{padding-bottom:1rem}.side-link{padding:.55rem .65rem;border-radius:5px}
+.topbar{min-height:64px;padding:.65rem 1.25rem}
+.container{max-width:none;padding:1rem 1.25rem 2rem}
+.content-heading{margin-bottom:.85rem}
+}
+.side-link:focus-visible,.brand:focus-visible,.back-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:560px){
+.app-shell{display:block}
+.sidebar{width:100%;min-height:0;display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:.25rem;padding:.5rem;border-right:0;border-bottom:1px solid var(--border)}
+.brand{width:auto;padding:.25rem .5rem;justify-content:flex-start}
+.brand-copy{display:flex}.brand-mark{width:30px;height:30px;border-radius:6px}
+.sidebar .side-link{width:auto;min-height:44px;padding:.4rem .5rem;gap:.3rem;font-size:.75rem}
+.sidebar .side-link span:not(.nav-icon){display:inline}
+.sidebar .side-label,.sidebar-spacer,.sidebar-footer{display:none}
+.account-actions{display:flex;flex-wrap:wrap;align-items:center;border:0;padding:0}
+.topbar{min-height:0;padding:.75rem;gap:.35rem}
+.container{padding:.75rem .6rem 1.5rem}
+.content-heading{gap:.5rem;margin-bottom:.75rem}
+.content-heading>div{min-width:0;overflow-wrap:anywhere}
+.task-file{max-width: min(65vw, 260px)}
+.back-button{min-height:44px}
+}
 </style>

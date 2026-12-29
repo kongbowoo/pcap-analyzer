@@ -53,6 +53,11 @@ const errors = []
 page.on('pageerror', e => errors.push(e.stack ?? e.message))
 try {
   await page.goto(base)
+  await page.getByRole('button',{name:'切换浅色主题'}).waitFor()
+  await page.screenshot({path:output+'/login-desktop.png',fullPage:true,animations:'disabled'})
+  await page.setViewportSize({width:420,height:900})
+  await page.screenshot({path:output+'/login-mobile.png',fullPage:true,animations:'disabled'})
+  await page.setViewportSize({width:1600,height:1000})
   await page.getByRole('button',{name:'切换浅色主题'}).click()
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light')
   await page.reload()
@@ -116,6 +121,8 @@ try {
   // Resize while overview is hidden, then activate it again and verify its graph.
   await page.getByRole('button', { name: '流量概览' }).click()
   await page.locator('.topology-chart canvas').first().waitFor({ state: 'visible' })
+  await page.setViewportSize({width: 420, height: 900})
+  await page.screenshot({ path: output + '/overview-mobile.png', fullPage: true })
   await page.setViewportSize({width: 1600, height: 1000})
   await page.screenshot({ path: output + '/overview-desktop.png', fullPage: true })
   // A second browser context cannot see or access another account's capture.

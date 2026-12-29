@@ -85,7 +85,7 @@ watch(() => [props.taskId, props.seq] as const, async ([id, seq], _, onCleanup) 
 }, { immediate: true })
 </script>
 <style scoped>
-.inspector { min-width: 0; position: sticky; top: 1rem; max-height: 85vh; overflow: auto; }
+.inspector { min-width:0; position:sticky; top:.75rem; max-height:calc(100vh - 1.5rem); overflow:auto; overscroll-behavior:contain; }
 .head, .summary { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .head { justify-content: space-between; }
 .head h2 { margin: 0; }
@@ -96,7 +96,7 @@ details { border: 1px solid var(--border); margin: .4rem 0; border-radius: 5px; 
 summary { cursor: pointer; padding: .6rem; color: var(--text); background: var(--panel-2); }
 summary .muted { float: right; }
 .fields { padding: .3rem; }
-.field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: .5rem; padding: .4rem .5rem; width: 100%; text-align: left; font: .75rem var(--mono); color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 3px; overflow-wrap: anywhere; }
+.field { display:grid; grid-template-columns:minmax(0, .85fr) minmax(0, 1.5fr); gap:.5rem; padding:.36rem .45rem; width: 100%; text-align: left; font: .75rem var(--mono); color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 3px; overflow-wrap: anywhere; }
 .field span { color: var(--text-dim); } .field strong { font-weight: 400; }
 .selectable { cursor: pointer; } .selectable:hover, .selectable:focus-visible { border-color: var(--field-border); }
 .field.selected { background: var(--field-selected); border-color: var(--field-border); }
@@ -108,6 +108,6 @@ summary .muted { float: right; }
 .octet.split { margin-right: 1ch; }
 .ascii { white-space: pre; }
 .marked { background: #90caf9; color: #10243a; border-radius: 2px; }
-.hex { background: var(--bg); padding: .8rem; overflow: auto; white-space: pre; line-height: 1.65; max-height: 24rem; font-size: .72rem; }
+.hex { background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:.65rem;overflow:auto;white-space:pre;line-height:1.65;max-height:24rem;font-size:.7rem;overscroll-behavior:contain}\n@media(max-width:1100px){.inspector{position:static;max-height:none}}\n@media(max-width:600px){.summary{gap:.4rem;font-size:.76rem}.endpoints{font-size:.7rem}.fields{padding:.2rem}.field{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);font-size:.68rem;padding:.45rem .35rem}.hex{font-size:.65rem;max-height:20rem;padding:.5rem}.hex-row{grid-template-columns:4ch 50ch 16ch;gap:.7ch}details summary{min-height:42px;display:flex;align-items:center;justify-content:space-between}}
 @media(max-width:1100px) { .inspector { position: static; max-height: none; } }
 </style>

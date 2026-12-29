@@ -1,7 +1,7 @@
 <template>
   <section class="flows">
     <div class="panel table-wrap">
-      <table>
+      <table class="flow-table">
         <thead>
           <tr>
             <th class="num">ID</th>
@@ -75,7 +75,7 @@ onMounted(load)
 
 <style scoped>
 .flows { display: flex; flex-direction: column; gap: 1rem; }
-.table-wrap { overflow-x: auto; padding: 0.5rem 0.2rem; }
+.table-wrap{overflow:auto;padding:.35rem .2rem;overscroll-behavior:contain}\n.flow-table{min-width:1050px}\n.flow-table tbody tr:hover{background:var(--accent-soft)}\n@media(max-width:600px){.table-wrap{max-height:65vh}.pager{justify-content:space-between}.pager button{min-height:42px}}
 .empty { padding: 1rem; }
 .pager { display: flex; gap: 1rem; align-items: center; justify-content: center; }
 </style>

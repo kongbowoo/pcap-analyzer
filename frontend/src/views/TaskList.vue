@@ -9,6 +9,11 @@
         @dragleave="dragging = false"
         @drop.prevent="onDrop"
         @click="fileInput?.click()"
+        @keydown.enter.prevent="fileInput?.click()"
+        @keydown.space.prevent="fileInput?.click()"
+        role="button"
+        tabindex="0"
+        aria-label="选择或拖拽 PCAP 文件上传"
       >
         <input
           ref="fileInput"
@@ -26,7 +31,7 @@
 
     <div class="panel">
       <h2>历史分析任务</h2>
-      <table v-if="tasks.length">
+      <div v-if="tasks.length" class="task-table-wrap"><table>
         <thead>
           <tr>
             <th>文件名</th>
@@ -59,7 +64,7 @@
             </td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
       <p v-else class="muted">暂无分析任务</p>
     </div>
   </section>
@@ -160,6 +165,16 @@ onBeforeUnmount(stopRefresh)
   transition: border-color 0.15s, background 0.15s;
 }
 .dropzone:hover, .dropzone.dragging { border-color: var(--accent); background: var(--accent-soft); }
-.drop-main { font-size: 0.95rem; margin-bottom: 0.3rem; }
+.drop-main{font-size:.95rem;margin-bottom:.3rem}
+.task-table-wrap{overflow:auto;max-height:68vh;overscroll-behavior:contain}
+.task-table-wrap table{min-width:850px}
+.dropzone:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:600px){
+ .dropzone{padding:1.5rem .7rem}
+ .drop-main{font-size:.85rem;line-height:1.5}
+ .task-table-wrap{max-height:60vh}
+ .task-table-wrap table{min-width:780px}
+ .task-list{gap:.7rem}
+}
 .task-row { cursor: pointer; }
 </style>

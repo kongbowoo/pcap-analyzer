@@ -164,7 +164,7 @@ onMounted(load)
 
 <style scoped>
 .packets { display: flex; flex-direction: column; gap: 1rem; }
-.filters { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.filters { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; position:sticky; top:0; z-index:3; }
 .filters .port { width: 90px; }
 .filters .kw { flex: 1; min-width: 160px; }
 .result { margin-left: auto; }
@@ -175,7 +175,7 @@ tr.selected { background: var(--accent-soft); }
 .pager { display: flex; gap: 1rem; align-items: center; justify-content: center; }
 .inspection-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .packet-list { min-width: 0; display: grid; gap: 1rem; }
-.table-wrap { max-height: 65vh; overflow: auto; }
+.table-wrap { max-height: min(68vh, 760px); overflow:auto; overscroll-behavior:contain; }\n.packet-table{min-width:900px}\n.packet-table tbody tr:focus-within,.packet-table tbody tr.selected{outline:1px solid var(--accent);outline-offset:-1px}\n.packet-table td{font-variant-numeric:tabular-nums}\n.filters input,.filters select{min-height:38px}\n@media(max-width:600px){.filters{position:static;display:grid;grid-template-columns:1fr 1fr;gap:.45rem}.filters select,.filters input{width:100%;min-width:0}.filters .kw{grid-column:1/-1}.filters button{min-height:42px}.result{grid-column:1/-1;margin:0}.table-wrap{max-height:55vh}.inspection-grid{gap:.65rem}.pager{gap:.6rem;justify-content:space-between}.pager button{min-height:42px}}
 thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
 @media(max-width: 1100px) { .inspection-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
