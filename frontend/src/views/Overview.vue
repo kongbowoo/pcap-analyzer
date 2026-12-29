@@ -96,6 +96,7 @@ import { GridComponent, TooltipComponent } from 'echarts/components'
 import { init, use, type EChartsType } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { theme } from '../theme'
 import { api, fmtBytes, fmtTs, protoName, type Alert, type Overview } from '../api'
 
 use([GraphChart, LineChart, PieChart, ScatterChart, GridComponent, TooltipComponent, CanvasRenderer])
@@ -135,6 +136,10 @@ function disposeCharts() {
 
 function renderCharts() {
   if (!ov.value || !canRender()) return
+  const css = getComputedStyle(document.documentElement)
+  const ink = css.getPropertyValue('--text').trim()
+  const muted = css.getPropertyValue('--text-dim').trim()
+  const border = css.getPropertyValue('--border').trim()
   if (trendEl.value) {
     trendChart?.dispose()
     trendChart = init(trendEl.value)
@@ -145,11 +150,11 @@ function renderCharts() {
       xAxis: {
         type: 'category',
         data: b.map(x => fmtTs(x.bucket_us)),
-        axisLabel: { color: '#8b97ad' },
+        axisLabel: { color: muted },
       },
       yAxis: [
-        { type: 'value', name: '包数', axisLabel: { color: '#8b97ad' }, splitLine: { lineStyle: { color: '#2a3550' } } },
-        { type: 'value', name: '字节', axisLabel: { color: '#8b97ad' }, splitLine: { show: false } },
+        { type: 'value', name: '包数', axisLabel: { color: muted }, splitLine: { lineStyle: { color: border } } },
+        { type: 'value', name: '字节', axisLabel: { color: muted }, splitLine: { show: false } },
       ],
       series: [
         {
@@ -182,7 +187,7 @@ function renderCharts() {
       animationDuration: 500,
       series: [{ type: 'graph', layout: 'force', roam: true, draggable: true, data: [...nodes.values()], links,
         categories: [{ name: 'Network endpoint' }], edgeSymbol: ['none', 'none'],
-        label: { show: true, color: '#cbd7ea', fontSize: 10, position: 'right' },
+        label: { show: true, color: ink, fontSize: 10, position: 'right' },
         lineStyle: { color: '#6389ed', opacity: .55, curveness: .12 },
         force: { repulsion: 260, edgeLength: [90, 180], gravity: .12 }
       }]
@@ -198,8 +203,8 @@ function renderCharts() {
     timelineChart.setOption({
       grid: { left: 70, right: 24, top: 22, bottom: 42 },
       tooltip: { trigger: 'item', renderMode: 'richText', formatter: (p: any) => `${p.data.name}\n${fmtTs(p.data.value[0])}\nEvents: ${p.data.value[2]}` },
-      xAxis: { type: 'value', name: '时间 (s)', axisLabel: { color: '#91a0b7', formatter: (v: number) => fmtTs(v) }, splitLine: { lineStyle: { color: '#293951' } } },
-      yAxis: { type: 'category', data: ['低危', '中危', '高危'], axisLabel: { color: '#91a0b7' }, splitLine: { show: false } },
+      xAxis: { type: 'value', name: '时间 (s)', axisLabel: { color: muted, formatter: (v: number) => fmtTs(v) }, splitLine: { lineStyle: { color: border } } },
+      yAxis: { type: 'category', data: ['低危', '中危', '高危'], axisLabel: { color: muted }, splitLine: { show: false } },
       series: [{ type: 'scatter', symbolSize: (v: number[]) => Math.max(10, Math.min(34, 8 + Math.sqrt(v[2]) * 3)),
         data: sorted.map(a => ({ name: a.rule_name, value: [a.first_ts_us, a.severity === 'high' ? '高危' : a.severity === 'medium' ? '中危' : '低危', a.event_count], itemStyle: { color: a.severity === 'high' ? '#f16c75' : a.severity === 'medium' ? '#f2b45c' : '#39c58a' } }))
       }]
@@ -221,7 +226,7 @@ function renderCharts() {
           name: p.name || protoName(p.proto),
           value: p.count,
         })),
-        label: { color: '#dfe6f3' },
+        label: { color: ink },
       }],
     })
   }
@@ -257,6 +262,7 @@ async function load() {
   }
 }
 
+watch(theme, () => { disposeCharts(); renderCharts() }, { flush: 'post' })
 watch(() => props.taskId, load)
 watch(() => props.active, active => {
   if (active) onResize()
@@ -286,7 +292,7 @@ onBeforeUnmount(() => {
 .visuals { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.2rem; }
 .section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; }
 .section-head h2 { margin-bottom: .25rem; }
-.chart-tag { color: #8fa8e9; font-size: .62rem; letter-spacing: .1em; border: 1px solid #344a70; border-radius: 999px; padding: .22rem .5rem; white-space: nowrap; }
+.chart-tag { color: var(--accent); font-size: .62rem; letter-spacing: .1em; border: 1px solid var(--border); border-radius: 999px; padding: .22rem .5rem; white-space: nowrap; }
 .topology-chart { height: 310px; }
 .timeline-empty { height: 280px; display: grid; place-items: center; color: var(--text-dim); font-size: .82rem; }
 .tops { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
