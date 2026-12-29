@@ -64,7 +64,7 @@
             </td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
       <p v-else class="muted">暂无分析任务</p>
     </div>
   </section>
