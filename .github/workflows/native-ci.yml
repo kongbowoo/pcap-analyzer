@@ -40,6 +40,7 @@ jobs:
         timeout-minutes: 8
         working-directory: frontend
         env:
+          SMOKE_NATIVE_RATE_LIMIT: '1'
           SMOKE_URL: https://localhost:18443
           SMOKE_OUTPUT: ${{ runner.temp }}/pcap-smoke
         run: |
