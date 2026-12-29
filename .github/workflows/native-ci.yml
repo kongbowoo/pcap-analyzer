@@ -1,9 +1,9 @@
 name: Native HTTPS CI
 on:
   push:
-    branches: [feature/native-https-single-container]
+    branches: [main, feature/native-https-single-container]
   pull_request:
-    paths: ['backend/**', 'frontend/**', 'deploy/**', '.github/workflows/native-ci.yml']
+  workflow_dispatch:
 concurrency:
   group: native-ci-${{ github.ref }}
   cancel-in-progress: true
