@@ -1,4 +1,4 @@
-name: Container build and ECS deployment
+name: Container regression (deployment via ecs-ops)
 on:
   push:
     branches: [main]
@@ -58,33 +58,3 @@ jobs:
           name: verified-images
           path: ${{ runner.temp }}/images.tar.gz
           retention-days: 2
-  deploy:
-    needs: container
-    if: github.ref == 'refs/heads/main' && vars.ECS_DEPLOY_ENABLED == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    environment: ecs-production
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: verified-images
-          path: ${{ runner.temp }}/release
-      - name: Deploy over verified SSH
-        env:
-          HOST: ${{ secrets.ECS_HOST }}
-          PORT: ${{ secrets.ECS_SSH_PORT }}
-          KEY: ${{ secrets.ECS_SSH_PRIVATE_KEY }}
-          KNOWN_HOSTS: ${{ secrets.ECS_SSH_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-          : "${HOST:?ECS_HOST missing}" "${KEY:?ECS_SSH_PRIVATE_KEY missing}" "${KNOWN_HOSTS:?ECS_SSH_KNOWN_HOSTS missing}"
-          [[ "$HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
-          PORT=${PORT:-22}
-          [[ "$PORT" =~ ^[0-9]+$ ]]
-          umask 077
-          identity=$(mktemp)
-          hosts=$(mktemp)
-          trap 'rm -f "$identity" "$hosts"' EXIT
-          printf '%s\n' "$KEY" > "$identity"
-          printf '%s\n' "$KNOWN_HOSTS" > "$hosts"
-          ssh -T -p "$PORT" -i "$identity" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$hosts" -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "pcapdeploy@$HOST" "deploy $GITHUB_SHA" < "$RUNNER_TEMP/release/images.tar.gz"

@@ -98,8 +98,8 @@ summary .muted { float: right; }
 .fields { padding: .3rem; }
 .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: .5rem; padding: .4rem .5rem; width: 100%; text-align: left; font: .75rem var(--mono); color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 3px; overflow-wrap: anywhere; }
 .field span { color: var(--text-dim); } .field strong { font-weight: 400; }
-.selectable { cursor: pointer; } .selectable:hover, .selectable:focus-visible { border-color: #64b5f6; }
-.field.selected { background: #183c58; border-color: #64b5f6; }
+.selectable { cursor: pointer; } .selectable:hover, .selectable:focus-visible { border-color: var(--field-border); }
+.field.selected { background: var(--field-selected); border-color: var(--field-border); }
 .selection-info { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; font-size: .75rem; color: var(--text); }
 .hex-row { display: grid; grid-template-columns: 5ch 50ch 16ch; gap: 1ch; min-width: max-content; }
 .offset { color: var(--text-dim); }
