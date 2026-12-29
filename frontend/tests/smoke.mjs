@@ -119,10 +119,17 @@ try {
   await page.getByLabel('确认新密码').fill('ci-new-password-123')
   await page.getByRole('button',{name:'保存新密码'}).click()
   await page.getByText('密码已修改，请使用新密码重新登录。').waitFor()
+  // Two registrations, two automatic logins and a password change share
+  // the native per-IP authentication bucket. Allow one token to refill.
+  if (process.env.SMOKE_NATIVE_RATE_LIMIT === '1') await new Promise(r=>setTimeout(r,11000))
   await page.getByLabel('用户名').fill('ci-test-user')
   await page.getByLabel('密码',{exact:true}).fill('ci-smoke-password-123')
+  const oldLogin = page.waitForResponse(r=>r.url().endsWith('/api/auth/login') && r.request().method()==='POST')
   await page.getByRole('button',{name:'登录',exact:true}).click()
+  const oldResponse = await oldLogin
+  assert.equal(oldResponse.status(),401,await oldResponse.text())
   await page.getByText('用户名或密码不正确',{exact:true}).waitFor()
+  if (process.env.SMOKE_NATIVE_RATE_LIMIT === '1') await new Promise(r=>setTimeout(r,11000))
   await page.getByLabel('密码',{exact:true}).fill('ci-new-password-123')
   await page.getByRole('button',{name:'登录',exact:true}).click()
   await page.locator('input[type=file]').waitFor({state:'attached'})
