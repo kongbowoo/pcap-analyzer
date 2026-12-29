@@ -1,4 +1,5 @@
 <template>
+  <button v-if="!user" class="theme-switch auth-theme" @click="toggleTheme" :aria-label="theme === 'dark' ? '切换浅色主题' : '切换深色主题'">{{ theme === 'dark' ? '☀ Light' : '☾ Dark' }}</button>
   <div v-if="checkingSession" class="auth-loading" role="status">正在验证登录状态…</div>
   <AuthPanel v-else-if="!user" @authenticated="onLogin" :notice="authNotice" />
   <div v-else class="app-shell">
@@ -15,6 +16,7 @@
         </button>
       </template>
       <div class="sidebar-spacer"></div>
+      <button class="side-link theme-switch" @click="toggleTheme" :aria-label="theme === 'dark' ? '切换浅色主题' : '切换深色主题'" :title="theme === 'dark' ? 'Light' : 'Dark'"><span class="nav-icon">{{ theme === 'dark' ? '☀' : '☾' }}</span><span>{{ theme === 'dark' ? 'Light' : 'Dark' }}</span></button>
       <div class="account-actions">
         <span class="account-name" :title="user.username">{{ user.username }}</span>
         <button class="side-link" aria-label="修改密码" @click="showPassword = true"><span class="nav-icon">⚿</span><span>修改密码</span></button>
@@ -56,6 +58,7 @@
 </template>
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { theme, toggleTheme } from './theme'
 import { api, type Task, type User } from './api'
 import AuthPanel from './components/AuthPanel.vue'
 import TaskList from './views/TaskList.vue'
@@ -121,20 +124,22 @@ function backHome() { stopPolling(); currentTask.value = null }
 onBeforeUnmount(() => { stopPolling(); window.removeEventListener('pcap:session-expired', expireSession) })
 </script>
 <style scoped>
-.auth-loading{padding:4rem;text-align:center;color:var(--text-dim)}.account-actions{border-top:1px solid #263248;padding:.65rem 0}.account-name{display:block;padding:.3rem .7rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem;color:#cbd9f3}.app-shell{min-height:100vh;display:flex}.sidebar{width:238px;flex:0 0 238px;min-height:100vh;display:flex;flex-direction:column;padding:1.25rem .9rem 1rem;background:#101827;border-right:1px solid #263248}
+.auth-theme{position:fixed;top:1rem;right:1rem;z-index:20;background:var(--panel);color:var(--text);border-color:var(--border)}
+
+.auth-loading{padding:4rem;text-align:center;color:var(--text-dim)}.account-actions{border-top:1px solid var(--border);padding:.65rem 0}.account-name{display:block;padding:.3rem .7rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem;color:var(--text)}.app-shell{min-height:100vh;display:flex}.sidebar{width:238px;flex:0 0 238px;min-height:100vh;display:flex;flex-direction:column;padding:1.25rem .9rem 1rem;background:var(--sidebar);border-right:1px solid var(--border)}
 .brand{display:flex;align-items:center;gap:.75rem;width:100%;padding:.35rem .45rem 1.65rem;text-align:left;background:transparent;border:0}.brand:hover{filter:none}
 .brand-mark{width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:linear-gradient(145deg,#4d7cff,#3156c8);color:white;font-size:1.25rem;font-weight:800;box-shadow:0 6px 18px #3767e140}
-.brand-copy{display:flex;flex-direction:column;gap:.2rem}.brand-copy strong{font-size:.78rem;letter-spacing:.08em;color:#edf3ff}.brand-copy small{font-size:.61rem;letter-spacing:.13em;color:#8292ad}
-.side-label{padding:1rem .7rem .45rem;color:#71819b;font-size:.64rem;font-weight:700;letter-spacing:.12em}
-.side-link{display:flex;align-items:center;gap:.8rem;width:100%;padding:.72rem .75rem;margin:.12rem 0;border-radius:8px;background:transparent;color:#aab7cc;text-align:left;font-size:.86rem}.side-link:hover{background:#6f91d317;filter:none}.side-link.active{background:#4c77e72b;color:#e6edff;box-shadow:inset 2px 0 #6d91ff}
-.nav-icon{width:18px;text-align:center;color:#8fa9e8;font-size:1.05rem}.sidebar-spacer{flex:1}
-.sidebar-footer{display:flex;align-items:center;gap:.5rem;padding:.9rem .65rem 0;border-top:1px solid #263248;color:#9aa8bd;font-size:.74rem}
-.status-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#36c58b;box-shadow:0 0 0 3px #36c58b1f}.version{margin-left:auto;color:#65758f;font-family:var(--mono)}
-.workspace{min-width:0;flex:1}.topbar{min-height:84px;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 2rem;background:#151e2fe0;border-bottom:1px solid var(--border)}
-.topbar-heading{display:flex;flex-direction:column;gap:.28rem}.eyebrow{color:#8194b6;font-size:.63rem;letter-spacing:.14em;font-weight:700}.topbar h1{color:#edf3ff;font-size:1.15rem}
-.topbar-note{display:flex;align-items:center;gap:.6rem;color:#9aa8bd;font-size:.78rem}.task-context{display:flex;align-items:center;gap:.8rem;min-width:0}.task-file{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c8d4e8;font-size:.8rem}
+.brand-copy{display:flex;flex-direction:column;gap:.2rem}.brand-copy strong{font-size:.78rem;letter-spacing:.08em;color:var(--text)}.brand-copy small{font-size:.61rem;letter-spacing:.13em;color:var(--text-dim)}
+.side-label{padding:1rem .7rem .45rem;color:var(--text-dim);font-size:.64rem;font-weight:700;letter-spacing:.12em}
+.side-link{display:flex;align-items:center;gap:.8rem;width:100%;padding:.72rem .75rem;margin:.12rem 0;border-radius:8px;background:transparent;color:var(--text-dim);text-align:left;font-size:.86rem}.side-link:hover{background:#6f91d317;filter:none}.side-link.active{background:#4c77e72b;color:var(--text);box-shadow:inset 2px 0 #6d91ff}
+.nav-icon{width:18px;text-align:center;color:var(--accent);font-size:1.05rem}.sidebar-spacer{flex:1}
+.sidebar-footer{display:flex;align-items:center;gap:.5rem;padding:.9rem .65rem 0;border-top:1px solid var(--border);color:var(--text-dim);font-size:.74rem}
+.status-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#36c58b;box-shadow:0 0 0 3px #36c58b1f}.version{margin-left:auto;color:var(--text-dim);font-family:var(--mono)}
+.workspace{min-width:0;flex:1}.topbar{min-height:84px;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 2rem;background:var(--panel);border-bottom:1px solid var(--border)}
+.topbar-heading{display:flex;flex-direction:column;gap:.28rem}.eyebrow{color:var(--text-dim);font-size:.63rem;letter-spacing:.14em;font-weight:700}.topbar h1{color:var(--text);font-size:1.15rem}
+.topbar-note{display:flex;align-items:center;gap:.6rem;color:var(--text-dim);font-size:.78rem}.task-context{display:flex;align-items:center;gap:.8rem;min-width:0}.task-file{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:.8rem}
 .container{width:100%;max-width:1600px;margin:0 auto;padding:1.65rem 2rem 2.5rem}.content-heading{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1.25rem}
-.content-kicker{color:#e5edfc;font-size:.9rem;font-weight:650;margin-bottom:.28rem}.content-description{color:var(--text-dim);font-size:.78rem}.back-button{white-space:nowrap}
+.content-kicker{color:var(--text);font-size:.9rem;font-weight:650;margin-bottom:.28rem}.content-description{color:var(--text-dim);font-size:.78rem}.back-button{white-space:nowrap}
 @media(max-width:850px){.sidebar{width:70px;flex-basis:70px;padding-inline:.55rem}.brand{justify-content:center;padding-inline:0}.brand-copy,.side-label,.side-link span:not(.nav-icon){display:none}.side-link{justify-content:center;padding:.8rem .4rem}.account-name{display:none}.sidebar-footer{justify-content:center;padding-inline:0}.sidebar-footer>span:not(.status-dot){display:none}.container{padding:1.2rem 1rem 2rem}.topbar{padding:1rem}}
 @media(max-width:560px){.sidebar{width:56px;flex-basis:56px}.topbar{min-height:72px;align-items:flex-start;flex-direction:column;gap:.5rem}.task-context{max-width:100%}.task-file{max-width:190px}.content-heading{align-items:flex-start}.back-button{padding:.4rem .55rem;font-size:.75rem}}
 </style>
