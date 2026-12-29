@@ -1,0 +1,30 @@
+services:
+  analyzer:
+    image: pcap-analyzer-native:${PCAP_RELEASE:?set release SHA}
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 768m
+    cpus: 1.5
+    pids_limit: 128
+    environment:
+      GOMEMLIMIT: 480MiB
+      MAX_RUNNING_TASKS: "${MAX_RUNNING_TASKS:-1}"
+    volumes:
+      - analysis-data:/data
+      - "${PCAP_CERT_DIR:?set certificate directory}:/certs:ro"
+    ports:
+      - "${PCAP_BIND_IP:-127.0.0.1}:${PCAP_PORT:-18443}:8443"
+    healthcheck:
+      test: ["CMD", "curl", "-fkSs", "https://127.0.0.1:8443/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+volumes:
+  analysis-data:
+    name: "${PCAP_DATA_VOLUME:?set explicit candidate data volume}"
+    external: true
