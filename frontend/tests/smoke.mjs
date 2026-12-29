@@ -53,6 +53,11 @@ const errors = []
 page.on('pageerror', e => errors.push(e.stack ?? e.message))
 try {
   await page.goto(base)
+  await page.getByRole('button',{name:'切换浅色主题'}).click()
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light')
+  await page.reload()
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light')
+  await page.getByRole('button',{name:'切换深色主题'}).click()
   await page.getByRole('button', {name: '没有账号？注册'}).click()
   await page.getByLabel('用户名').fill('ci-test-user')
   await page.getByLabel('密码', {exact:true}).fill('ci-smoke-password-123')
@@ -80,6 +85,11 @@ try {
   assert.equal(detail.bytes_hex.slice(68, 72), '9c40')
 
   await page.locator('.topology-chart canvas').first().waitFor({ state: 'visible' })
+  await page.getByRole('button',{name:'切换浅色主题'}).click()
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light')
+  await page.locator('.topology-chart canvas').first().waitFor({state:'visible'})
+  await page.screenshot({path:output+'/overview-light.png',fullPage:true})
+  await page.getByRole('button',{name:'切换深色主题'}).click()
   await page.getByRole('button', { name: '数据包检索' }).click()
   await page.locator('.packets tbody tr').first().click()
   await page.locator('.inspector details').filter({has: page.locator('summary').filter({hasText: /^TCP/})})
