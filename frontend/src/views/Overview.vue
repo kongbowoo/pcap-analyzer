@@ -264,8 +264,18 @@ async function load() {
 
 watch(theme, () => { disposeCharts(); renderCharts() }, { flush: 'post' })
 watch(() => props.taskId, load)
-watch(() => props.active, active => {
-  if (active) onResize()
+// The overview is kept mounted but hidden with v-show. A theme switch while
+// hidden disposes its canvases; wait until layout is visible before recreating.
+let chartObserver: ResizeObserver | undefined
+watch(trendEl, (el, previous) => {
+  if (previous) chartObserver?.unobserve(previous)
+  if (el) {
+    chartObserver ??= new ResizeObserver(onResize)
+    chartObserver.observe(el)
+  }
+}, { flush: 'post' })
+watch(() => props.active, async active => {
+  if (active) { await nextTick(); onResize() }
 }, { flush: 'post' })
 onMounted(() => {
   load()
@@ -274,6 +284,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   loadVersion++
   window.removeEventListener('resize', onResize)
+  chartObserver?.disconnect()
   disposeCharts()
 })
 </script>
