@@ -1,9 +1,6 @@
-name: Full-stack verification
+name: Legacy HTTP verification (manual only)
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:

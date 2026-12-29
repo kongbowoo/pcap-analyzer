@@ -1,0 +1,90 @@
+name: Native binary HTTPS CI
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: native-ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build embedded frontend and Linux binary
+        run: |
+          set -euo pipefail
+          (cd frontend && npm ci && npm run build)
+          cp -a frontend/dist/. backend/internal/webui/dist/
+          mkdir -p "$RUNNER_TEMP/release"
+          (cd backend && CGO_ENABLED=1 go vet ./... && CGO_ENABLED=1 go test -count=1 ./... && CGO_ENABLED=1 go build -trimpath -o "$RUNNER_TEMP/release/pcap-server" ./cmd/server)
+          (cd "$RUNNER_TEMP/release" && sha256sum pcap-server > SHA256SUMS)
+          ldd "$RUNNER_TEMP/release/pcap-server"
+      - name: HTTPS smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pcap-certs"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost -keyout "$RUNNER_TEMP/pcap-certs/privkey.pem" -out "$RUNNER_TEMP/pcap-certs/fullchain.pem"
+          chmod 755 "$RUNNER_TEMP/pcap-certs"
+          chmod 644 "$RUNNER_TEMP/pcap-certs/fullchain.pem"
+          mkdir -p "$RUNNER_TEMP/pcap-data"
+          SERVER_ADDR=127.0.0.1:18443 DATA_DIR="$RUNNER_TEMP/pcap-data" PCAP_NATIVE_HTTPS=1 TLS_CERT_FILE="$RUNNER_TEMP/pcap-certs/fullchain.pem" TLS_KEY_FILE="$RUNNER_TEMP/pcap-certs/privkey.pem" nohup "$RUNNER_TEMP/release/pcap-server" > "$RUNNER_TEMP/pcap-server.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/pcap-server.pid"
+          base=https://localhost:18443
+          cert="$RUNNER_TEMP/pcap-certs/fullchain.pem"
+          curl --retry 20 --retry-connrefused --retry-delay 1 --cacert "$cert" -fsS "$base/api/health"
+          curl --cacert "$cert" -fsS "$base/" | grep -q '<div id="app"'
+          test "$(curl --cacert "$cert" -s -o /dev/null -w '%{http_code}' "$base/api/tasks")" = 401
+          test "$(curl --cacert "$cert" -s -o /dev/null -w '%{http_code}' "$base/api/unknown")" = 404
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Full browser regression over HTTPS
+        timeout-minutes: 8
+        working-directory: frontend
+        env:
+          SMOKE_NATIVE_RATE_LIMIT: '1'
+          SMOKE_URL: https://localhost:18443
+          SMOKE_OUTPUT: ${{ runner.temp }}/pcap-smoke
+        run: |
+          set -euo pipefail
+          sudo cp "$RUNNER_TEMP/pcap-certs/fullchain.pem" /usr/local/share/ca-certificates/pcap-ci.crt
+          sudo update-ca-certificates
+          sudo apt-get install -y libnss3-tools
+          mkdir -p "$HOME/.pki/nssdb"
+          certutil -N --empty-password -d "sql:$HOME/.pki/nssdb" || true
+          certutil -A -d "sql:$HOME/.pki/nssdb" -n pcap-ci -t 'C,,' -i "$RUNNER_TEMP/pcap-certs/fullchain.pem"
+          npm ci
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node tests/smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-browser-smoke
+          path: ${{ runner.temp }}/pcap-smoke
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pcap-linux-amd64
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+      - name: Server logs
+        if: always()
+        run: cat "$RUNNER_TEMP/pcap-server.log" || true
+      - name: Cleanup
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/pcap-server.pid"; then kill "$(cat "$RUNNER_TEMP/pcap-server.pid")" || true; fi
