@@ -8,7 +8,7 @@
         @dragover.prevent="dragging = true"
         @dragleave="dragging = false"
         @drop.prevent="onDrop"
-        @click="fileInput?.click()"
+        @click="fileInput?.click()"\n        @keydown.enter.prevent="fileInput?.click()"\n        @keydown.space.prevent="fileInput?.click()"\n        role="button"\n        tabindex="0"\n        aria-label="选择或拖拽 PCAP 文件上传"
       >
         <input
           ref="fileInput"
