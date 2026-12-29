@@ -291,24 +291,21 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1rem;
-  margin-bottom: 1.2rem;
-}
-.card .label { color: var(--text-dim); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
-.card .value { font-size: 1.7rem; font-weight: 600; margin: 0.2rem 0; font-variant-numeric: tabular-nums; }
-.charts { display: grid; grid-template-columns: 3fr 2fr; gap: 1rem; margin-bottom: 1.2rem; }
-.chart { height: 280px; }
-.visuals { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.2rem; }
-.section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; }
-.section-head h2 { margin-bottom: .25rem; }
-.chart-tag { color: var(--accent); font-size: .62rem; letter-spacing: .1em; border: 1px solid var(--border); border-radius: 999px; padding: .22rem .5rem; white-space: nowrap; }
-.topology-chart { height: 310px; }
-.timeline-empty { height: 280px; display: grid; place-items: center; color: var(--text-dim); font-size: .82rem; }
-.tops { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-@media (max-width: 900px) {
-  .charts, .visuals, .tops { grid-template-columns: 1fr; }
-}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.7rem;margin-bottom:.85rem}
+.card .label{display:flex;justify-content:space-between;gap:.4rem;align-items:center;color:var(--text-dim);font-size:.74rem}
+.metric-unit{font:600 .58rem var(--mono);letter-spacing:.08em;color:var(--text-dim)}
+.card .value{font-size:clamp(1.25rem,2vw,1.65rem);font-weight:700;letter-spacing:-.025em;margin:.28rem 0;font-variant-numeric:tabular-nums}
+.charts{display:grid;grid-template-columns:minmax(0,3fr) minmax(260px,2fr);gap:.75rem;margin-bottom:.85rem}
+.visuals{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.75rem;margin-bottom:.85rem}
+.chart{height:260px;min-width:0}
+.section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.8rem;margin-bottom:.35rem}
+.section-head h2{margin-bottom:.25rem}
+.chart-tag{color:var(--accent);font-size:.62rem;letter-spacing:.1em;border:1px solid var(--border);border-radius:999px;padding:.22rem .5rem;white-space:nowrap}
+.topology-chart{height:290px}
+.timeline-empty{height:260px;display:grid;place-items:center;color:var(--text-dim);font-size:.82rem}
+.tops{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.75rem}
+.tops .panel{min-width:0;overflow-x:auto}
+.tops table{min-width:480px}
+@media(max-width:1000px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.charts,.visuals,.tops{grid-template-columns:1fr}}
+@media(max-width:600px){.cards{gap:.5rem}.card .value{font-size:1.25rem}.chart{height:225px}.topology-chart{height:250px}.section-head{flex-wrap:wrap}.tops table{min-width:460px}}
 </style>
