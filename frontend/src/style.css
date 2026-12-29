@@ -2,7 +2,7 @@
   color-scheme: dark;
   --sidebar: #101827; --bg: #0b1220; --panel: #141f31; --panel-2: #1b2940; --border: #293951;
   --text: #e4ebf7; --text-dim: #91a0b7; --accent: #5b83f5;
-  --accent-soft: rgba(91,131,245,.13); --danger: #f16c75; --warn: #f2b45c; --ok: #39c58a;
+  --field-selected:#183c58; --field-border:#64b5f6; --accent-soft: rgba(91,131,245,.13); --danger: #f16c75; --warn: #f2b45c; --ok: #39c58a;
   --font: Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
   --mono: "JetBrains Mono",Consolas,"Courier New",monospace;
 }
@@ -32,7 +32,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
  color-scheme: light;
  --sidebar:#f8fafc; --bg:#f1f5f9; --panel:#ffffff; --panel-2:#f1f5f9; --border:#cbd5e1;
  --text:#17243a; --text-dim:#475569; --accent:#315bc7; --accent-soft:#315bc714;
- --danger:#b42336; --warn:#925600; --ok:#08784d;
+ --field-selected:#dce9ff; --field-border:#315bc7; --danger:#b42336; --warn:#925600; --ok:#08784d;
 }
 :root[data-theme="light"] .panel{background:var(--panel);box-shadow:0 4px 16px #17243a0b}
 :root[data-theme="light"] button.ghost{color:var(--text)}
