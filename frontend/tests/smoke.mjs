@@ -121,6 +121,8 @@ try {
   // Resize while overview is hidden, then activate it again and verify its graph.
   await page.getByRole('button', { name: '流量概览' }).click()
   await page.locator('.topology-chart canvas').first().waitFor({ state: 'visible' })
+  await page.setViewportSize({width: 420, height: 900})
+  await page.screenshot({ path: output + '/overview-mobile.png', fullPage: true })
   await page.setViewportSize({width: 1600, height: 1000})
   await page.screenshot({ path: output + '/overview-desktop.png', fullPage: true })
   // A second browser context cannot see or access another account's capture.
