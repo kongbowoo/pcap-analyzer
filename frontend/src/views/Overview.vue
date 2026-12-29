@@ -2,20 +2,20 @@
   <section>
     <div class="cards" v-if="ov">
       <div class="panel card">
-        <p class="label">数据包总数</p>
+        <p class="label">数据包总数 <span class="metric-unit">PACKETS</span></p>
         <p class="value">{{ ov.packet_total.toLocaleString() }}</p>
         <p class="muted">跳过 {{ taskSkipped }}</p>
       </div>
       <div class="panel card">
-        <p class="label">字节总数</p>
+        <p class="label">流量规模 <span class="metric-unit">BYTES</span></p>
         <p class="value">{{ fmtBytes(ov.byte_total) }}</p>
       </div>
       <div class="panel card">
-        <p class="label">会话总数</p>
+        <p class="label">网络会话 <span class="metric-unit">FLOWS</span></p>
         <p class="value">{{ ov.flow_count.toLocaleString() }}</p>
       </div>
       <div class="panel card">
-        <p class="label">抓包时长</p>
+        <p class="label">抓包时长 <span class="metric-unit">DURATION</span></p>
         <p class="value">{{ duration }}</p>
         <p class="muted">{{ fmtTs(ov.first_ts_us) }} ~ {{ fmtTs(ov.last_ts_us) }}</p>
       </div>
@@ -140,6 +140,7 @@ function renderCharts() {
   const ink = css.getPropertyValue('--text').trim()
   const muted = css.getPropertyValue('--text-dim').trim()
   const border = css.getPropertyValue('--border').trim()
+  const axisStyle = { color: muted, fontSize: 11 }
   if (trendEl.value) {
     trendChart?.dispose()
     trendChart = init(trendEl.value)
@@ -150,10 +151,10 @@ function renderCharts() {
       xAxis: {
         type: 'category',
         data: b.map(x => fmtTs(x.bucket_us)),
-        axisLabel: { color: muted },
+        axisLabel: axisStyle,
       },
       yAxis: [
-        { type: 'value', name: '包数', axisLabel: { color: muted }, splitLine: { lineStyle: { color: border } } },
+        { type: 'value', name: '包数', axisLabel: { color: muted }, splitLine: { lineStyle: { color: border, type: "dashed" } } },
         { type: 'value', name: '字节', axisLabel: { color: muted }, splitLine: { show: false } },
       ],
       series: [
@@ -226,7 +227,7 @@ function renderCharts() {
           name: p.name || protoName(p.proto),
           value: p.count,
         })),
-        label: { color: ink },
+        label: { color: ink, fontSize: 11 },
       }],
     })
   }
