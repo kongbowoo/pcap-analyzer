@@ -22,12 +22,13 @@ func main() {
  server:= &http.Server{
   Addr:cfg.ServerAddr,Handler:application.Handler(),
   ReadHeaderTimeout:10*time.Second,IdleTimeout:60*time.Second,
+  ReadTimeout:10*time.Minute, WriteTimeout:12*time.Minute,
   MaxHeaderBytes:32<<10,
  }
  if os.Getenv("PCAP_NATIVE_HTTPS")=="1" {
   certs,err:=webui.NewCertificateStore(os.Getenv("TLS_CERT_FILE"),os.Getenv("TLS_KEY_FILE"))
   if err!=nil{log.Fatalf("initialize TLS: %v",err)}
-  server.Handler=webui.Handler(application.Handler())
+  server.Handler=webui.Limit(webui.Handler(application.Handler()))
   server.TLSConfig=&tls.Config{MinVersion:tls.VersionTLS12,GetCertificate:certs.GetCertificate}
   go func(){
    ticker:=time.NewTicker(time.Minute)
