@@ -30,6 +30,32 @@ jobs:
           curl --cacert "$cert" -fsS "$base/" | grep -q '<div id="app"'
           test "$(curl --cacert "$cert" -s -o /dev/null -w '%{http_code}' "$base/api/tasks")" = 401
           test "$(curl --cacert "$cert" -s -o /dev/null -w '%{http_code}' "$base/api/unknown")" = 404
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Full browser regression over HTTPS
+        working-directory: frontend
+        env:
+          SMOKE_URL: https://localhost:18443
+          SMOKE_OUTPUT: ${{ runner.temp }}/pcap-smoke
+        run: |
+          set -euo pipefail
+          sudo cp "$RUNNER_TEMP/pcap-certs/fullchain.pem" /usr/local/share/ca-certificates/pcap-ci.crt
+          sudo update-ca-certificates
+          sudo apt-get install -y libnss3-tools
+          mkdir -p "$HOME/.pki/nssdb"
+          certutil -N --empty-password -d "sql:$HOME/.pki/nssdb" || true
+          certutil -A -d "sql:$HOME/.pki/nssdb" -n pcap-ci -t 'C,,' -i "$RUNNER_TEMP/pcap-certs/fullchain.pem"
+          npm ci
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node tests/smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-browser-smoke
+          path: ${{ runner.temp }}/pcap-smoke
+          if-no-files-found: ignore
       - name: Container logs
         if: always()
         run: docker logs pcap-native-ci || true
