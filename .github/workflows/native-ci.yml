@@ -1,4 +1,4 @@
-name: Native HTTPS CI
+name: Native binary HTTPS CI
 on:
   push:
     branches: [main, feature/native-https-single-container]
@@ -15,8 +15,22 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Build and run Go tests
-        run: docker build -f deploy/Dockerfile.native -t pcap-native:ci .
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build embedded frontend and Linux binary
+        run: |
+          set -euo pipefail
+          (cd frontend && npm ci && npm run build)
+          cp -a frontend/dist/. backend/internal/webui/dist/
+          mkdir -p "$RUNNER_TEMP/release"
+          (cd backend && CGO_ENABLED=1 go vet ./... && CGO_ENABLED=1 go test -count=1 ./... && CGO_ENABLED=1 go build -trimpath -o "$RUNNER_TEMP/release/pcap-server" ./cmd/server)
+          (cd "$RUNNER_TEMP/release" && sha256sum pcap-server > SHA256SUMS)
+          ldd "$RUNNER_TEMP/release/pcap-server"
       - name: HTTPS smoke test
         shell: bash
         run: |
@@ -24,9 +38,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pcap-certs"
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost -keyout "$RUNNER_TEMP/pcap-certs/privkey.pem" -out "$RUNNER_TEMP/pcap-certs/fullchain.pem"
           chmod 755 "$RUNNER_TEMP/pcap-certs"
-          sudo chown 10001:10001 "$RUNNER_TEMP/pcap-certs/privkey.pem"
           chmod 644 "$RUNNER_TEMP/pcap-certs/fullchain.pem"
-          docker run -d --name pcap-native-ci -p 127.0.0.1:18443:8443 -v "$RUNNER_TEMP/pcap-certs:/certs:ro" pcap-native:ci
+          mkdir -p "$RUNNER_TEMP/pcap-data"
+          SERVER_ADDR=127.0.0.1:18443 DATA_DIR="$RUNNER_TEMP/pcap-data" PCAP_NATIVE_HTTPS=1 TLS_CERT_FILE="$RUNNER_TEMP/pcap-certs/fullchain.pem" TLS_KEY_FILE="$RUNNER_TEMP/pcap-certs/privkey.pem" nohup "$RUNNER_TEMP/release/pcap-server" > "$RUNNER_TEMP/pcap-server.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/pcap-server.pid"
           base=https://localhost:18443
           cert="$RUNNER_TEMP/pcap-certs/fullchain.pem"
           curl --retry 20 --retry-connrefused --retry-delay 1 --cacert "$cert" -fsS "$base/api/health"
@@ -61,9 +76,15 @@ jobs:
           name: native-browser-smoke
           path: ${{ runner.temp }}/pcap-smoke
           if-no-files-found: ignore
-      - name: Container logs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pcap-linux-amd64
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+      - name: Server logs
         if: always()
-        run: docker logs pcap-native-ci || true
+        run: cat "$RUNNER_TEMP/pcap-server.log" || true
       - name: Cleanup
         if: always()
-        run: docker rm -f pcap-native-ci || true
+        run: |
+          if test -f "$RUNNER_TEMP/pcap-server.pid"; then kill "$(cat "$RUNNER_TEMP/pcap-server.pid")" || true; fi
