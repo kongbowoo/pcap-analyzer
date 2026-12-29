@@ -108,7 +108,8 @@ func setupAPIWithLimit(t *testing.T, limit int64) (*store.Store, *task.Manager, 
 
 	srv := New(st, mgr)
 	mux := http.NewServeMux()
-	RegisterRoutes(mux, srv)
+	mux.HandleFunc("GET /api/health", srv.handleHealth)
+	registerTaskRoutes(mux, srv, func(h http.HandlerFunc) http.HandlerFunc { return h })
 	return st, mgr, mux
 }
 

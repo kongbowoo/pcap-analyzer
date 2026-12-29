@@ -11,6 +11,7 @@ const (
 
 type Task struct {
 	ID              string     `json:"id"`
+	OwnerID         string     `json:"-"`
 	Filename        string     `json:"filename"`
 	SizeBytes       int64      `json:"size_bytes"`
 	UploadTime      int64      `json:"upload_time"`

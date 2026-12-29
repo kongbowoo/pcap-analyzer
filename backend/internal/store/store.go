@@ -13,6 +13,7 @@ var ErrNotFound = errors.New("record not found")
 var schema = `
 CREATE TABLE IF NOT EXISTS tasks (
   id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL DEFAULT '',
   filename TEXT NOT NULL,
   size_bytes INTEGER NOT NULL,
   upload_time INTEGER NOT NULL,
@@ -165,6 +166,15 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("init schema: %w", err)
 	}
+	// Upgrade existing databases without assigning historical tasks to an unverified account.
+	var ownerColumns int
+	if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('tasks') WHERE name='owner_id'").Scan(&ownerColumns); err != nil {
+		db.Close(); return nil, err
+	}
+	if ownerColumns == 0 {
+		if _, err := db.Exec("ALTER TABLE tasks ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''"); err != nil { db.Close(); return nil, err }
+	}
+	if _, err := db.Exec("CREATE INDEX IF NOT EXISTS idx_tasks_owner ON tasks(owner_id, upload_time)"); err != nil { db.Close(); return nil, err }
 	return &Store{db: db}, nil
 }
 
