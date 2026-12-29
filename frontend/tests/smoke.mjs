@@ -53,6 +53,11 @@ const errors = []
 page.on('pageerror', e => errors.push(e.stack ?? e.message))
 try {
   await page.goto(base)
+  await page.getByRole('button',{name:'切换浅色主题'}).waitFor()
+  await page.screenshot({path:output+'/login-desktop.png',fullPage:true,animations:'disabled'})
+  await page.setViewportSize({width:420,height:900})
+  await page.screenshot({path:output+'/login-mobile.png',fullPage:true,animations:'disabled'})
+  await page.setViewportSize({width:1600,height:1000})
   await page.getByRole('button',{name:'切换浅色主题'}).click()
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light')
   await page.reload()
