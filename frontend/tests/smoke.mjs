@@ -98,6 +98,15 @@ try {
   assert.deepEqual(await page.locator('.hex-values .marked').allTextContents(), ['9c', '40'])
   assert.equal(await page.locator('.ascii .marked').count(), 2)
   await page.screenshot({ path: output + '/packet-inspector-desktop.png', fullPage: true })
+  await page.getByRole('button',{name:'切换浅色主题'}).click()
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light')
+  await page.waitForFunction(() => {
+    const field = document.querySelector('.field.selected')
+    return field && getComputedStyle(field).backgroundColor === 'rgb(220, 233, 255)'
+  }, undefined, { timeout: 5000 })
+  assert.deepEqual(await page.locator('.hex-values .marked').allTextContents(), ['9c', '40'])
+  await page.screenshot({ path: output + '/packet-inspector-light.png', fullPage:true })
+  await page.getByRole('button',{name:'切换深色主题'}).click()
 
   await page.setViewportSize({width: 420, height: 900})
   await page.screenshot({ path: output + '/packet-inspector-mobile.png', fullPage: true })
