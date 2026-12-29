@@ -1,7 +1,7 @@
 name: Native binary HTTPS CI
 on:
   push:
-    branches: [main, feature/native-https-single-container]
+    branches: [main, develop]
   pull_request:
   workflow_dispatch:
 concurrency:
