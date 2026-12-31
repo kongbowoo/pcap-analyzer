@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -438,5 +439,46 @@ func TestTaskNotFoundAndDelete(t *testing.T) {
 	rec = doReq(t, mux, "GET", "/api/tasks/del-1", nil)
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("after delete status = %d, want 404", rec.Code)
+	}
+}
+
+func TestUploadRejectedWhileDraining(t *testing.T) {
+	st, mgr, mux := setupAPI(t)
+	mgr.StopAccepting()
+	rec := doReq(t, mux, "POST", "/api/tasks", nil)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "SHUTTING_DOWN") {
+		t.Fatalf("response = %d %s", rec.Code, rec.Body.String())
+	}
+	if count, err := st.CountRunningTasks(context.Background()); count != 0 || err != nil {
+		t.Fatalf("active slots = %d, %v", count, err)
+	}
+}
+
+func TestDeleteActiveTaskRejected(t *testing.T) {
+	st, mgr, mux := setupAPI(t)
+	ctx := context.Background()
+	id := "active-delete"
+	if err := os.WriteFile(mgr.TaskPath(id), []byte("capture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateTask(ctx, store.Task{ID: id}); err != nil {
+		t.Fatal(err)
+	}
+	rec := doReq(t, mux, "DELETE", "/api/tasks/"+id, nil)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "TASK_ACTIVE") {
+		t.Fatalf("response = %d %s", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(mgr.TaskPath(id)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.GetTask(ctx, id); err != nil || got.Status != store.StatusQueued {
+		t.Fatalf("task changed: %+v, %v", got, err)
+	}
+	if err := st.FailTask(ctx, id, "test failure"); err != nil {
+		t.Fatal(err)
+	}
+	rec = doReq(t, mux, "DELETE", "/api/tasks/"+id, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete failed task = %d %s", rec.Code, rec.Body.String())
 	}
 }

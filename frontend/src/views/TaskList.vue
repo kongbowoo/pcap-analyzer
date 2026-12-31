@@ -69,7 +69,7 @@
             <td class="num">{{ alertCounts[t.id] ?? '-' }}</td>
             <td>{{ new Date(t.upload_time * 1000).toLocaleString() }}</td>
             <td>
-              <button class="danger" @click.stop="remove(t)">删除</button>
+              <button class="danger" :disabled="['queued','running'].includes(t.status)" :title="['queued','running'].includes(t.status) ? '分析完成后才能删除' : '删除任务及分析结果'" @click.stop="remove(t)">删除</button>
             </td>
           </tr>
         </tbody>

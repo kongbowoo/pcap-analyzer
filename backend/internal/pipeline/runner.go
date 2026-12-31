@@ -74,9 +74,15 @@ func (r *Runner) Run(ctx context.Context, taskID string) {
 	counter := stats.NewCounter()
 	var batch []store.PacketRow
 
-	r.store.UpdateTaskProgress(ctx, taskID, 0.05, "parsing")
+	if err := r.store.UpdateTaskProgress(ctx, taskID, 0.05, "parsing"); err != nil {
+		r.fail(ctx, taskID, err)
+		return
+	}
 
 	for {
+		if ctx.Err() != nil {
+			return
+		}
 		pkt, err := reader.Next()
 		if err != nil {
 			counter.AddSkipped()
@@ -112,7 +118,10 @@ func (r *Runner) Run(ctx context.Context, taskID string) {
 		}
 		if counter.Seq%progressInterval == 0 && fileSize > 0 {
 			progress := 0.05 + 0.65*float64(reader.Pos())/float64(fileSize)
-			r.store.UpdateTaskProgress(ctx, taskID, progress, "parsing")
+			if err := r.store.UpdateTaskProgress(ctx, taskID, progress, "parsing"); err != nil {
+				r.fail(ctx, taskID, err)
+				return
+			}
 		}
 	}
 
@@ -121,7 +130,10 @@ func (r *Runner) Run(ctx context.Context, taskID string) {
 		return
 	}
 
-	r.store.UpdateTaskProgress(ctx, taskID, 0.72, "aggregating")
+	if err := r.store.UpdateTaskProgress(ctx, taskID, 0.72, "aggregating"); err != nil {
+		r.fail(ctx, taskID, err)
+		return
+	}
 	httpRows, dnsRows, arpRows := collector.Rows()
 	if err := r.store.InsertHTTPEvents(ctx, taskID, httpRows); err != nil {
 		r.fail(ctx, taskID, err)
@@ -144,8 +156,11 @@ func (r *Runner) Run(ctx context.Context, taskID string) {
 		return
 	}
 
-	r.store.UpdateTaskProgress(ctx, taskID, 0.78, "indexing")
-	if err := r.store.BuildIndexes(); err != nil {
+	if err := r.store.UpdateTaskProgress(ctx, taskID, 0.78, "indexing"); err != nil {
+		r.fail(ctx, taskID, err)
+		return
+	}
+	if err := r.store.BuildIndexesContext(ctx); err != nil {
 		r.fail(ctx, taskID, fmt.Errorf("build indexes: %w", err))
 		return
 	}
@@ -154,19 +169,31 @@ func (r *Runner) Run(ctx context.Context, taskID string) {
 		return
 	}
 
-	r.store.UpdateTaskProgress(ctx, taskID, 0.85, "rules")
+	if err := r.store.UpdateTaskProgress(ctx, taskID, 0.85, "rules"); err != nil {
+		r.fail(ctx, taskID, err)
+		return
+	}
 	if r.engine != nil {
 		if err := r.engine.Run(ctx, taskID, r.store); err != nil {
 			r.fail(ctx, taskID, fmt.Errorf("rule engine: %w", err))
 			return
 		}
 	}
-	r.store.FinishTask(ctx, taskID, counter.Seq, counter.Skipped, counter.ElapsedMs())
+	if err := r.store.FinishTask(ctx, taskID, counter.Seq, counter.Skipped, counter.ElapsedMs()); err != nil {
+		r.fail(ctx, taskID, err)
+	}
 }
 
 func (r *Runner) fail(ctx context.Context, taskID string, err error) {
+	if ctx.Err() != nil {
+		// Do not try to write through a canceled context. Startup reconciliation
+		// makes the interrupted status explicit without discarding the capture.
+		return
+	}
 	log.Printf("task %s failed: %v", taskID, err)
-	r.store.FailTask(ctx, taskID, err.Error())
+	if writeErr := r.store.FailTask(ctx, taskID, err.Error()); writeErr != nil {
+		log.Printf("task %s failure status could not be saved: %v", taskID, writeErr)
+	}
 }
 
 func (r *Runner) flushPackets(ctx context.Context, taskID string, batch []store.PacketRow) error {

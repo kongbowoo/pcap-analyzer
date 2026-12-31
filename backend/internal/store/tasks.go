@@ -159,3 +159,19 @@ func (s *Store) CountRunningTasks(ctx context.Context) (int64, error) {
 		string(StatusQueued), string(StatusRunning)).Scan(&n)
 	return n, err
 }
+
+// RecoverInterruptedTasks is called once at single-instance process startup, before
+// accepting submissions. Preserve the capture, ownership and partial results; only
+// release stale queued/running slots and explicitly mark the result incomplete.
+func (s *Store) RecoverInterruptedTasks(ctx context.Context) (int64, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE tasks SET status = ?, stage = 'interrupted', error_message = ?
+		  WHERE status IN (?, ?)`,
+		string(StatusFailed),
+		"上次分析因服务重启或异常退出而中断。系统未主动删除原始抓包，请重新上传分析。",
+		string(StatusQueued), string(StatusRunning))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

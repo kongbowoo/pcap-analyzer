@@ -32,7 +32,11 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("initialize application: %w", err)
 	}
-	defer application.Close()
+	defer func() {
+		if err := application.Close(); err != nil {
+			log.Printf("application close: %v", err)
+		}
+	}()
 
 	server := &http.Server{
 		Addr: cfg.ServerAddr, Handler: application.Handler(),
@@ -90,12 +94,16 @@ func run() error {
 		}
 		return nil
 	case <-signalCtx.Done():
-		log.Printf("shutdown signal received; draining active requests")
+		log.Printf("shutdown signal received; draining HTTP requests and analysis tasks")
+		application.StopAccepting()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {
 			log.Printf("graceful shutdown timed out: %v", err)
 			_ = server.Close()
+		}
+		if err := application.Drain(shutdownCtx); err != nil {
+			log.Printf("analysis drain timed out; unfinished tasks will be reconciled on restart: %v", err)
 		}
 		err := <-serveErr
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {

@@ -36,8 +36,12 @@
       <main class="container">
         <TaskList v-if="!currentTask" @open="openTask" />
         <template v-else>
-          
-          <div v-if="currentTask.status === 'queued' || currentTask.status === 'running'" class="panel" role="status">
+          <div v-if="taskPollError" class="panel" role="status">
+            <p class="error-text">{{ taskPollError }}</p>
+            <button class="ghost" @click="startPolling(currentTask.id)">重试连接</button>
+          </div>
+          <div v-if="taskLoading" class="panel" role="status"><p class="muted">正在获取任务状态…</p></div>
+          <div v-else-if="currentTask.status === 'queued' || currentTask.status === 'running'" class="panel" role="status">
             <h2>正在分析抓包</h2>
             <p class="muted">{{ currentTask.stage || '等待分析' }} · {{ Math.round(currentTask.progress * 100) }}%</p>
             <div class="progress-track"><div class="progress-fill" :style="{width: Math.round(currentTask.progress * 100) + '%'}"></div></div>
@@ -61,7 +65,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { theme, toggleTheme } from './theme'
-import { api, type Task, type User } from './api'
+import { api, ApiError, type Task, type User } from './api'
 import NavIcon from './components/NavIcon.vue'
 import { type PacketCriteria } from './filters'
 import AuthPanel from './components/AuthPanel.vue'
@@ -111,27 +115,52 @@ const jumpFlow = ref<number | undefined>(undefined)
 const pageTitle = computed(() => tabs.find(t => t.key === activeTab.value)?.title ?? '流量分析')
 const jumpFilter = ref<Partial<PacketCriteria>>()
 const jumpAlert = ref<number>()
+const taskLoading = ref(false)
+const taskPollError = ref('')
 let pollTimer: number | undefined
+let pollGeneration = 0
 function statusText(status: string) { return ({ completed: '已完成', running: '分析中', queued: '排队中', failed: '失败' } as Record<string,string>)[status] ?? status }
-function stopPolling() { if (pollTimer !== undefined) { clearInterval(pollTimer); pollTimer = undefined } }
+function stopPolling() {
+  pollGeneration++
+  if (pollTimer !== undefined) { clearTimeout(pollTimer); pollTimer = undefined }
+}
 function startPolling(id: string) {
   stopPolling()
-  pollTimer = window.setInterval(async () => {
-    try { const t = await api.getTask(id); if (currentTask.value?.id === id) { currentTask.value = t; if (t.status !== 'running' && t.status !== 'queued') stopPolling() } else stopPolling() }
-    catch { stopPolling() }
-  }, 1000)
+  const generation = pollGeneration
+  const valid = () => generation === pollGeneration && currentTask.value?.id === id
+  async function poll() {
+    if (!valid()) return
+    try {
+      const task = await api.getTask(id)
+      if (!valid()) return
+      currentTask.value = task
+      taskLoading.value = false
+      taskPollError.value = ''
+      if (task.status === 'running' || task.status === 'queued') pollTimer = window.setTimeout(poll, 1000)
+    } catch (err) {
+      if (!valid()) return
+      if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+        taskPollError.value = '任务已不存在或无权访问。请返回任务列表。'
+        return
+      }
+      taskPollError.value = '连接暂时中断，正在重试'
+      pollTimer = window.setTimeout(poll, 2500)
+    }
+  }
+  void poll()
 }
 function openTask(id: string, status?: string) {
   visitedReport.value=false; navigate('overview'); jumpSeq.value = undefined; jumpFlow.value = undefined; jumpFilter.value = undefined; jumpAlert.value = undefined
-  currentTask.value = { id, filename: '', size_bytes: 0, upload_time: 0, status: (status as Task['status']) ?? 'queued', progress: 0, stage: '', packet_total: 0, packet_skipped: 0, parse_duration_ms: 0, ...({ id, status } as Partial<Task>) } as Task
-  api.getTask(id).then(t => { if (currentTask.value?.id === id) currentTask.value = t })
-  if (!status || status === 'running' || status === 'queued') startPolling(id)
+  taskLoading.value = true
+  taskPollError.value = ''
+  currentTask.value = { id, filename: '', size_bytes: 0, upload_time: 0, status: (status as Task['status']) ?? 'queued', progress: 0, stage: '', packet_total: 0, packet_skipped: 0, parse_duration_ms: 0 } as Task
+  startPolling(id)
 }
 function inspectFlow(id: number) { jumpFlow.value = id; navigate('packets') }
 function filterPackets(filter: Partial<PacketCriteria>) { jumpFilter.value = filter; navigate('packets') }
 function openAlert(id: number) { jumpAlert.value = id; navigate('alerts') }
 function jumpToPacket(seq: number) { jumpSeq.value = seq; navigate('packets') }
-function backHome() { stopPolling(); currentTask.value = null; drawer.value = false; window.scrollTo({top:0}) }
+function backHome() { stopPolling(); taskLoading.value = false; taskPollError.value = ''; currentTask.value = null; drawer.value = false; window.scrollTo({top:0}) }
 onBeforeUnmount(() => { stopPolling(); window.removeEventListener('pcap:session-expired', expireSession) })
 </script>
 <style scoped>
