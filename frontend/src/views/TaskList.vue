@@ -1,16 +1,22 @@
 <template>
   <section class="task-list">
+    <div class="metric-grid">
+      <div class="panel metric"><span class="muted">全部任务</span><strong>{{ tasks.length }}</strong></div>
+      <div class="panel metric"><span class="muted">已完成</span><strong>{{ tasks.filter(t=>t.status==='completed').length }}</strong></div>
+      <div class="panel metric"><span class="muted">处理中</span><strong>{{ tasks.filter(t=>['running','queued'].includes(t.status)).length }}</strong></div>
+      <div class="panel metric"><span class="muted">累计数据包</span><strong>{{ tasks.reduce((n,t)=>n+t.packet_total,0).toLocaleString() }}</strong></div>
+    </div>
     <div class="upload panel">
-      <h2>上传分析文件</h2>
+      <div class="toolbar"><h2>新建分析</h2><button :disabled="uploading" @click="fileInput?.click()"><NavIcon name="upload" /> 选择文件</button></div>
       <div
         class="dropzone"
         :class="{ dragging }"
         @dragover.prevent="dragging = true"
         @dragleave="dragging = false"
         @drop.prevent="onDrop"
-        @click="fileInput?.click()"
-        @keydown.enter.prevent="fileInput?.click()"
-        @keydown.space.prevent="fileInput?.click()"
+        @click="!uploading && fileInput?.click()"
+        @keydown.enter.prevent="!uploading && fileInput?.click()"
+        @keydown.space.prevent="!uploading && fileInput?.click()"
         role="button"
         tabindex="0"
         aria-label="选择或拖拽 PCAP 文件上传"
@@ -20,6 +26,8 @@
           type="file"
           accept=".pcap,.pcapng,.cap"
           hidden
+          :disabled="uploading"
+          @click.stop
           @change="onFileChange"
         />
         <p class="drop-main">点击选择或拖拽 pcap / pcapng 文件到此处</p>
@@ -30,8 +38,9 @@
     </div>
 
     <div class="panel">
-      <h2>历史分析任务</h2>
-      <div v-if="tasks.length" class="task-table-wrap"><table>
+      <div class="toolbar task-toolbar"><h2>历史分析任务 <span class="muted">({{ filtered.length }})</span></h2><input v-model="search" placeholder="搜索文件名" aria-label="搜索任务" /><select v-model="status" aria-label="任务状态"><option value="">全部状态</option><option v-for="(label,key) in statuses" :key="key" :value="key">{{label}}</option></select><select v-model="sort" aria-label="任务排序"><option value="new">最新上传</option><option value="old">最早上传</option><option value="size">文件大小</option></select><button class="ghost" @click="refresh">刷新</button></div>
+      <p v-if="loadError" class="error-text" role="alert">{{loadError}}</p>
+      <div v-if="filtered.length" class="task-table-wrap"><table>
         <thead>
           <tr>
             <th>文件名</th>
@@ -45,10 +54,10 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="t in tasks" :key="t.id" class="task-row" @click="open(t)">
-            <td class="mono">{{ t.filename || t.id.slice(0, 8) }}</td>
+          <tr v-for="t in filtered" :key="t.id" class="task-row" @click="open(t)">
+            <td class="mono"><button class="link-button" @click.stop="open(t)">{{ t.filename || t.id.slice(0, 8) }}</button></td>
             <td class="num">{{ fmtBytes(t.size_bytes) }}</td>
-            <td><span class="badge" :class="'st-' + t.status">{{ t.status }}</span></td>
+            <td><span class="badge" :class="'st-' + t.status">{{ statuses[t.status] }}</span></td>
             <td class="num">
               <div v-if="t.status === 'running' || t.status === 'queued'" class="progress-track">
                 <div class="progress-fill" :style="{ width: Math.round(t.progress * 100) + '%' }"></div>
@@ -65,13 +74,14 @@
           </tr>
         </tbody>
       </table></div>
-      <p v-else class="muted">暂无分析任务</p>
+      <p v-else class="muted">{{ tasks.length ? '没有匹配的任务，尝试调整筛选条件。' : '暂无分析任务，请上传抓包文件开始分析。' }}</p>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import NavIcon from '../components/NavIcon.vue'
 import { api, fmtBytes, type Task } from '../api'
 
 const emit = defineEmits<{ open: [id: string, status?: string] }>()
@@ -79,6 +89,11 @@ const emit = defineEmits<{ open: [id: string, status?: string] }>()
 const tasks = ref<Task[]>([])
 const alertCounts = ref<Record<string, number>>({})
 const uploading = ref(false)
+const statuses = {completed:'已完成',running:'分析中',queued:'排队中',failed:'失败'}
+const search=ref(''), status=ref(''), sort=ref('new'), loadError=ref('')
+const filtered=computed(()=>tasks.value.filter(t=>(!status.value || t.status===status.value) && (t.filename||t.id).toLowerCase().includes(search.value.trim().toLowerCase())).sort((a,b)=>sort.value==='size'?b.size_bytes-a.size_bytes:sort.value==='old'?a.upload_time-b.upload_time:b.upload_time-a.upload_time))
+const pendingCounts = new Set<string>()
+let refreshing=false
 const error = ref('')
 const dragging = ref(false)
 const fileInput = ref<HTMLInputElement>()
@@ -86,15 +101,19 @@ const fileInput = ref<HTMLInputElement>()
 let pollTimer: number | undefined
 
 async function refresh() {
+  if(refreshing) return
+  refreshing=true
+  loadError.value=""
   try {
-    tasks.value = await api.listTasks()
+    tasks.value = (await api.listTasks()) ?? []
     for (const t of tasks.value) {
-      if (t.status === 'completed') {
-        api.alerts(t.id).then(r => { alertCounts.value[t.id] = r.total }).catch(() => {})
+      if (t.status === 'completed' && !(t.id in alertCounts.value) && !pendingCounts.has(t.id)) {
+        pendingCounts.add(t.id)
+        api.alerts(t.id).then(r => { alertCounts.value[t.id] = r.total }).catch(() => {}).finally(()=>pendingCounts.delete(t.id))
       }
     }
     if (tasks.value.some(t => t.status === 'running' || t.status === 'queued')) scheduleRefresh()
-  } catch { /* 后端未就绪时静默重试 */ }
+  } catch (e) { loadError.value = e instanceof Error ? e.message : String(e) } finally { refreshing=false }
 }
 
 function scheduleRefresh() {
@@ -114,7 +133,9 @@ function stopRefresh() {
 }
 
 async function handleUpload(file: File) {
+  if(uploading.value) return
   error.value = ''
+  if (!/\.(pcap|pcapng|cap)$/i.test(file.name) || file.size===0 || file.size>500*1024*1024) { error.value='请选择非空、最大 500MB 的 PCAP/PCAPNG/CAP 文件'; return }
   uploading.value = true
   try {
     const t = await api.upload(file)
@@ -146,8 +167,7 @@ function open(t: Task) {
 
 async function remove(t: Task) {
   if (!confirm(`删除任务 ${t.filename || t.id} 及其分析结果？`)) return
-  await api.deleteTask(t.id)
-  await refresh()
+  try { await api.deleteTask(t.id); delete alertCounts.value[t.id]; await refresh() } catch(e) { loadError.value=e instanceof Error?e.message:String(e) }
 }
 
 onMounted(refresh)
@@ -155,6 +175,7 @@ onBeforeUnmount(stopRefresh)
 </script>
 
 <style scoped>
+.toolbar button{display:inline-flex;align-items:center;gap:.35rem}.task-toolbar{margin-bottom:.6rem}.dropzone{margin-top:.7rem}
 .task-list { display: flex; flex-direction: column; gap: 1.2rem; }
 .dropzone {
   border: 2px dashed var(--border);

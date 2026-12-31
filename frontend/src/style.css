@@ -59,3 +59,29 @@ button:focus:not(:focus-visible),input:focus:not(:focus-visible),select:focus:no
  table{font-size:.75rem}
  th,td{padding:.52rem .58rem}
 }
+
+/* Consistent dense workspace controls and narrow-screen containment. */
+:root{--panel-shadow:none;--field-border:#78a5f8;--accent:#7199fa;--primary:#315bc7}
+:root[data-theme="light"]{--primary:#315bc7;--panel-shadow:none}
+body{min-width:320px}button{border-radius:6px;background:var(--primary);line-height:1.3}
+button:hover{background:#244eb8}button.ghost:hover{background:var(--surface-hover);border-color:var(--accent)}
+th{color:var(--text-dim);letter-spacing:.015em;text-transform:none;font-size:.74rem}
+th,td{padding:.48rem .65rem}thead th{position:sticky;top:0;z-index:1;background:var(--panel-2)}
+.panel{min-width:0;box-shadow:none;border-radius:8px}
+.toolbar{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.toolbar h2{margin:0;margin-right:auto}
+.scroll-table{overflow:auto;max-width:100%;overscroll-behavior:contain}
+.scroll-table table{min-width:max-content}
+.empty-state{padding:1.5rem .8rem;color:var(--text-dim);text-align:center;line-height:1.6}
+.metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.65rem}
+.metric{min-width:0}
+.metric strong{display:block;font-size:1.45rem;font-variant-numeric:tabular-nums;margin-top:.35rem;overflow-wrap:anywhere}
+.tabular{font-variant-numeric:tabular-nums}
+.link-button{background:transparent;border:0;color:var(--accent);padding:.25rem .35rem;text-align:left;min-height:32px}
+.link-button:hover{background:var(--accent-soft)}
+.selected-row{background:var(--accent-soft)}
+@media(max-width:760px){.toolbar>input,.toolbar>select{min-height:44px;max-width:100%}.toolbar button,.link-button{min-height:44px}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.scroll-table{max-height:55vh}}
+@media print{
+ :root,:root[data-theme="light"]{color-scheme:light;--text:#111827;--text-dim:#475569;--panel:#fff;--panel-2:#f1f5f9;--bg:#fff;--border:#cbd5e1;--table-border:#cbd5e1;--accent:#315bc7}
+ body{background:white;color:#111827}.sidebar,.topbar,.report-tools,.drawer-shade{display:none!important}.app-shell,.workspace,.container{display:block!important;width:100%!important;margin:0!important;padding:0!important}.report-document{max-width:none!important;border:0!important;padding:0!important}.report-document table{min-width:0!important;font-size:10pt}.report-document td,.report-document th{white-space:normal;overflow-wrap:anywhere;padding:4px}.report-document .scroll-table{max-height:none!important;overflow:visible!important}.report-document h3{break-after:avoid}.report-document tr{break-inside:avoid}.report-document .bar{print-color-adjust:exact}
+}

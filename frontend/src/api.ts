@@ -183,6 +183,7 @@ export const api = {
   alertDetail: (id: string, alertId: number) =>
     fetch(`/api/tasks/${id}/alerts/${alertId}`).then(r => handle<AlertDetail>(r)),
 
+  report: (id: string) => fetch(`/api/tasks/${id}/report?format=json`).then(r=>handle<{task:Task;overview:Overview;alerts:Alert[]}>(r)),
   reportUrl: (id: string, format: 'html' | 'json') => `/api/tasks/${id}/report?format=${format}`,
 }
 
