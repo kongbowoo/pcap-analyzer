@@ -2,7 +2,7 @@
   <section class="packets">
     <form class="panel filters" @submit.prevent="applyFilter">
       <div class="toolbar">
-        <label>协议<select v-model="draft.proto" aria-label="协议筛选"><option value="">全部协议</option><option v-for="p in protocols" :key="p.value" :value="p.value">{{p.label}}</option></select></label>
+        <label>协议<select v-model="draft.proto" aria-label="协议筛选"><option value="">全部协议</option><option v-if="draft.proto && !protocols.some(p=>p.value===draft.proto)" :value="draft.proto">{{protoName(draft.proto)}}</option><option v-for="p in protocols" :key="p.value" :value="p.value">{{p.label}}</option></select></label>
         <label>端点 IP<input v-model="draft.ip" placeholder="精确 IP 地址" aria-label="IP 地址" /></label>
         <label>端口<input v-model="draft.port" type="number" min="1" max="65535" placeholder="1–65535" aria-label="端口" class="port"/></label>
         <button type="button" class="ghost" :aria-expanded="advanced" @click="advanced=!advanced">高级筛选 {{advanced?'▴':'▾'}}</button>
@@ -43,7 +43,7 @@ const protocols=[{value:'6',label:'TCP'},{value:'17',label:'UDP'},{value:'1',lab
 const draft=ref(emptyCriteria()), applied=ref(emptyCriteria())
 const items=ref<PacketListItem[]>([]), total=ref(0), offset=ref(0), limit=100
 const selectedSeq=ref<number>(), loading=ref(false), error=ref(''), advanced=ref(false), listHeight=ref(290)
-const chips=computed(()=>{const c=applied.value;return [c.proto&&protoName(c.proto),c.ip&&'IP '+c.ip,c.port&&'端口 '+c.port,c.keyword&&'关键字 '+c.keyword,c.flow_id&&'会话 #'+c.flow_id,c.after!==''&&'≥ '+c.after+'s',c.before!==''&&'≤ '+c.before+'s'].filter((v):v is string=>typeof v==="string" && v.length>0)})
+const chips=computed(()=>{const c=applied.value;return [c.proto&&protoName(c.proto),c.ip&&'IP '+c.ip,c.port!==''&&'端口 '+c.port,c.keyword&&'关键字 '+c.keyword,c.flow_id&&'会话 #'+c.flow_id,c.after!==''&&'≥ '+c.after+'s',c.before!==''&&'≤ '+c.before+'s'].filter((v):v is string=>typeof v==="string" && v.length>0)})
 let version=0
 async function load(preserveSelection=false){
   const id=++version;loading.value=true;error.value='';items.value=[];total.value=0
@@ -74,3 +74,4 @@ onMounted(()=>load())
 .packet-list{padding:0;overflow:hidden}.pane-heading{padding:.5rem .75rem;border-bottom:1px solid var(--border)}.height-control{display:flex;align-items:center;gap:.4rem}.height-control input{width:100px;padding:0;accent-color:var(--accent)}.table-wrap{max-height:var(--list-height);min-height:100px}.packet-table{min-width:850px}.packet-table tr{cursor:pointer}.protocol{display:inline-flex;color:var(--accent);font-weight:600}.pager{display:flex;gap:.8rem;justify-content:center;align-items:center;padding:.5rem;border-top:1px solid var(--border)}
 @media(max-width:760px){.filters .toolbar{display:grid;grid-template-columns:1fr 1fr}.filters input,.filters select{width:100%;min-width:0}.filters label:nth-child(2){grid-column:auto}.result{grid-column:1/-1;justify-self:start;margin:0}.height-control{display:none}.table-wrap{max-height:38vh}.pager button{min-height:44px}.pane-heading{gap:.4rem}.packet-table .link-button{min-height:36px}}
 </style>
+<style scoped>@media(max-width:760px){.filters .port{width:100%}}</style>

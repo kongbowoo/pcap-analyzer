@@ -122,7 +122,7 @@ summary .muted { float: right; }
 .inspector{position:static;max-height:none;padding:.7rem;overflow:visible}
 .detail-grid{display:grid;grid-template-columns:minmax(0,var(--protocol-width)) minmax(0,1fr);gap:.7rem;align-items:start;margin-top:.55rem}
 .protocol-pane,.raw-pane{min-width:0;border:1px solid var(--border);border-radius:6px;padding:.6rem;overflow:auto;max-height:390px;overscroll-behavior:contain}
-.detail-grid h3{margin:0 0 .55rem;color:var(--text);font-size:.82rem}
+.detail-grid h3{position:sticky;top:-.6rem;z-index:2;background:var(--panel);padding:.4rem 0;margin:0 0 .55rem;color:var(--text);font-size:.82rem}
 .split-controls{display:flex;justify-content:flex-end}.split-controls label{display:flex;align-items:center;gap:.5rem}.split-controls input{padding:0;width:100px;accent-color:var(--accent)}
 .hex{position:relative;max-height:300px;margin-top:.5rem;font-size:.75rem}
 @media(max-width:900px){.detail-grid{grid-template-columns:minmax(0,1fr)}.split-controls{display:none}.protocol-pane{max-height:340px}.raw-pane{max-height:none}.hex{max-height:240px}.field{min-height:36px}}

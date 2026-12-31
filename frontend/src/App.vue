@@ -12,7 +12,7 @@
       <button class="side-link" aria-label="分析任务" title="分析任务" :class="{ active: !currentTask }" @click="backHome"><NavIcon name="tasks" /><span>分析任务</span></button>
       <template v-if="currentTask">
         <div class="side-label">TRAFFIC INSPECTION</div>
-        <button v-for="tab in tabs" :key="tab.key" class="side-link" :aria-label="tab.label" :title="tab.label" :class="{ active: activeTab === tab.key }" @click="navigate(tab.key)">
+        <button v-for="tab in tabs" :key="tab.key" class="side-link" :aria-label="tab.label" :title="tab.label" :aria-current="activeTab===tab.key ? 'page' : undefined" :class="{ active: activeTab === tab.key }" @click="navigate(tab.key)">
           <NavIcon :name="tab.key" /><span>{{ tab.label }}</span>
         </button>
       </template>
@@ -83,7 +83,7 @@ const tabs: { key: TabKey; label: string; icon: string; title: string; descripti
 const collapsed = ref(false)
 const drawer = ref(false)
 const visitedReport=ref(false)
-function navigate(tab: TabKey) { activeTab.value = tab; drawer.value = false; if(tab==='report')visitedReport.value=true }
+function navigate(tab: TabKey) { activeTab.value = tab; drawer.value = false; if(tab==='report')visitedReport.value=true; window.scrollTo({top:0}) }
 const user = ref<User | null>(null)
 const checkingSession = ref(true)
 const showPassword = ref(false)
@@ -131,7 +131,7 @@ function inspectFlow(id: number) { jumpFlow.value = id; navigate('packets') }
 function filterPackets(filter: Partial<PacketCriteria>) { jumpFilter.value = filter; navigate('packets') }
 function openAlert(id: number) { jumpAlert.value = id; navigate('alerts') }
 function jumpToPacket(seq: number) { jumpSeq.value = seq; navigate('packets') }
-function backHome() { stopPolling(); currentTask.value = null; drawer.value = false }
+function backHome() { stopPolling(); currentTask.value = null; drawer.value = false; window.scrollTo({top:0}) }
 onBeforeUnmount(() => { stopPolling(); window.removeEventListener('pcap:session-expired', expireSession) })
 </script>
 <style scoped>

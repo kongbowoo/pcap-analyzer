@@ -24,7 +24,7 @@
 
     <div class="charts" v-if="ov">
       <div class="panel">
-        <h2>时间趋势</h2><p class="muted">每个时间桶的报文数与字节数</p>
+        <h2>时间趋势</h2><p class="muted">非空时间桶的报文数与字节数</p>
         <div ref="trendEl" class="chart"></div><p v-if="!ov.time_buckets.length" class="muted">时间跨度不足，暂无可展示的时间桶。</p>
       </div>
       <div class="panel">
@@ -157,17 +157,17 @@ function renderCharts() {
         name:'相对时间',nameTextStyle:{color:muted},
       },
       yAxis: [
-        { type: 'value', name: '包数', axisLabel: { color: muted }, splitLine: { lineStyle: { color: border, type: "dashed" } } },
+        { type: 'value', minInterval:1, name: '包数', axisLabel: { color: muted }, splitLine: { lineStyle: { color: border, type: "dashed" } } },
         { type: 'value', name: '字节', axisLabel: { color: muted, formatter:(v:number)=>fmtBytes(v) }, splitLine: { show: false } },
       ],
       series: [
         {
           name: '包数', type: 'line', smooth: false, showSymbol: b.length<12,
-          data: b.map(x => [x.bucket_us,x.count]), lineStyle: { color: '#4a6cf7' }, areaStyle: { color: 'rgba(74,108,247,0.15)' },
+          data: b.map(x => [x.bucket_us,x.count]), itemStyle:{color:'#7199fa'}, lineStyle: { color: '#7199fa' }, areaStyle: { color: 'rgba(74,108,247,0.15)' },
         },
         {
           name: '字节', type: 'line', smooth: false, showSymbol: b.length<12, yAxisIndex: 1,
-          data: b.map(x => [x.bucket_us,x.bytes]), lineStyle: { color: '#30a46c' },
+          data: b.map(x => [x.bucket_us,x.bytes]), itemStyle:{color:'#28b5a3'}, lineStyle: { color: '#28b5a3' },
         },
       ],
     })

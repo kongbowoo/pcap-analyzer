@@ -125,9 +125,11 @@ try {
   await page.getByRole('button', { name: '流量概览' }).click()
   await page.locator('.topology-chart canvas').first().waitFor({ state: 'visible' })
   await page.setViewportSize({width: 420, height: 900})
+  await page.evaluate(()=>window.scrollTo(0,0))
   await page.screenshot({ path: output + '/overview-mobile.png', fullPage: true })
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'overview mobile overflow')
   await page.setViewportSize({width: 1600, height: 1000})
+  await page.evaluate(()=>window.scrollTo(0,0))
   await page.screenshot({ path: output + '/overview-desktop.png', fullPage: true })
   // Cross-view filter, true server-side time window, flow sequence and exports.
   await page.locator('.protocol-legend').getByRole('button',{name:/TCP/}).click()
