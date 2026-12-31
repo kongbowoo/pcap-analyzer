@@ -62,6 +62,10 @@ func newTaskID() string {
 }
 
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
+	if !s.mgr.Accepting() {
+		writeErr(w, http.StatusServiceUnavailable, "SHUTTING_DOWN", "服务正在重启，请稍后重新上传")
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes+1<<20)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		if strings.Contains(err.Error(), "request body too large") {
@@ -135,6 +139,10 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		UploadTime: timeNow(), Status: store.StatusQueued, Stage: "queued",
 	}
 	if err := s.mgr.Submit(r.Context(), t); err != nil {
+		if errors.Is(err, task.ErrShuttingDown) {
+			writeErr(w, http.StatusServiceUnavailable, "SHUTTING_DOWN", "服务正在重启，请稍后重新上传")
+			return
+		}
 		if errors.Is(err, task.ErrTaskLimit) {
 			writeErr(w, http.StatusTooManyRequests, "TOO_MANY_TASKS", "并发分析任务已达上限，请稍后重试")
 			return
@@ -182,12 +190,17 @@ func (s *Server) handleGetTask(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteTask(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, err := s.st.GetTask(r.Context(), id); err != nil {
+	t, err := s.st.GetTask(r.Context(), id)
+	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, http.StatusNotFound, "TASK_NOT_FOUND", "任务不存在")
 			return
 		}
 		writeErr(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+		return
+	}
+	if t.Status == store.StatusQueued || t.Status == store.StatusRunning {
+		writeErr(w, http.StatusConflict, "TASK_ACTIVE", "任务仍在分析，请等待完成后再删除")
 		return
 	}
 	if err := s.st.DeleteTask(r.Context(), id); err != nil {

@@ -2,13 +2,13 @@
 
 [简体中文](README.md) · [English](README.en.md)
 
-[![Full-stack verification](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml/badge.svg)](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml) [![Container build and deployment](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml/badge.svg)](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml)
+[![Native binary HTTPS CI](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/native-ci.yml/badge.svg)](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/native-ci.yml)
 
 An offline PCAP / PCAPNG workbench for network security research, traffic analysis, and network forensics. Go, SQLite, Vue 3, TypeScript, and ECharts support the workflow from capture import and protocol decoding to bidirectional flow aggregation, threat detection, and packet-level evidence tracing.
 
-[Features](#features) · [Quick start](#quick-start) · [Container deployment](#container-deployment) · [Continuous integration](#continuous-integration-and-verification) · [Architecture](docs/architecture/en.md)
+[Features](#features) · [Quick start](#quick-start) · [Native deployment](#native-binary-deployment) · [Continuous integration](#continuous-integration-and-verification) · [Architecture](docs/architecture/en.md)
 
-> **Current status:** core packet analysis, Go tests, the frontend build, and container builds have been verified. The latest browser regression after the ECharts 6 upgrade has not yet passed. ECS deployment configuration is prepared, but live server access and deployment have not been completed. See the verification records below.
+> **Release verification:** see the latest [native binary HTTPS CI](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/native-ci.yml). Production is deployed by the separate ecs-ops native release channel.
 
 ## Screenshots
 
@@ -105,56 +105,33 @@ npm ci
 npm run build
 ~~~
 
-## Container deployment
+## Native binary deployment
 
-### Local Docker Compose
-
-Use Docker Engine 28+ and Docker Compose v2 with `up --wait`. From the repository root in Bash or WSL:
+Production runs a standalone Go executable with the embedded Vue UI, without Docker or Nginx. Build from the repository root:
 
 ~~~bash
-docker build -t pcap-analyzer-backend:local -f deploy/Dockerfile.backend .
-docker build -t pcap-analyzer-frontend:local -f deploy/Dockerfile.frontend .
-PCAP_RELEASE=local docker compose -p pcap-analyzer -f deploy/compose.yml up -d --wait
+(cd frontend && npm ci && npm run build)
+mkdir -p backend/internal/webui/dist
+cp -a frontend/dist/. backend/internal/webui/dist/
+(cd backend && CGO_ENABLED=1 go build -trimpath -o ../pcap-server ./cmd/server)
 ~~~
 
-Once healthy, open [http://127.0.0.1:18080](http://127.0.0.1:18080). The Go API is not directly published on the host; Nginx serves the static frontend and proxies API traffic. SQLite and uploaded captures reside in a persistent Docker volume. Stop with `PCAP_RELEASE=local docker compose -p pcap-analyzer -f deploy/compose.yml down`; do not add `-v`.
+Start native HTTPS with a trusted certificate and private key:
 
-### Alibaba Cloud ECS: GitHub Actions + SSH
-
-~~~mermaid
-flowchart LR
-  G[GitHub Actions] --> B[Build Go / Vue images]
-  B --> T[Container end-to-end tests]
-  T -->|Verified and enabled| S[Restricted SSH deployment]
-  S --> N[Nginx + Vue]
-  N --> A[Go API]
-  A --> D[(SQLite / PCAP volume)]
-  U[Local browser] -->|SSH tunnel| N
+~~~bash
+PCAP_NATIVE_HTTPS=1 SERVER_ADDR=127.0.0.1:8443 DATA_DIR=./data \
+TLS_CERT_FILE=/path/to/fullchain.pem TLS_KEY_FILE=/path/to/privkey.pem ./pcap-server
 ~~~
 
-- Images are tagged by Git commit SHA, transferred in a compressed archive, checked for health on the server, and the previous healthy release is attempted on failure.
-- By default, the server binds only to `127.0.0.1:18080`; access is through an encrypted SSH tunnel using a separate SSH login.
-- Dedicated CI key, trusted host-key record, and server address are managed in GitHub Environment Secrets; secrets are not stored in the repository.
-- SSH deployment is enabled only after container validation and setting repository variable `ECS_DEPLOY_ENABLED=true`.
+Production uses systemd and the separate ecs-ops release channel for main-commit builds, tests, verification, restricted SSH installation, health checks and rollback on deployment failure. Persistent data is separate from versioned releases; run only one process per data directory.
 
-[Deployment and secure access guide](deploy/README.md) · [Deployment workflow](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml)
+On SIGTERM the server stops accepting analysis tasks and allows up to 40 seconds for HTTP requests and background analyses to drain. On startup any remaining queued/running records become failed (interrupted), freeing concurrency slots without actively deleting captures or partial results. Interrupted analyses are not automatically rerun. The browser retries temporary task-status failures; active analyses cannot be deleted until they finish or fail.
+
+Legacy Docker Compose files remain for compatibility testing, not ECS production deployment.
 
 ## Continuous integration and verification
 
-| Workflow | Verification |
-|---|---|
-| [Full-stack verification](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml) | Go vet, Go tests, server and Vue builds, Chromium capture upload and byte highlighting |
-| [Container build and ECS deployment](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml) | Image builds, Compose health checks, Chromium verification, packaging and optional SSH deployment after success |
-
-Tests use synthetic captures only. Available desktop/mobile-sized screenshots and logs can be downloaded from workflow artifacts. Temporary verification runners are not persistent websites.
-
-**Verification records (2026-12-22)**
-
-- [Previous full-stack verification passed](https://github.com/kongbowoo/pcap-analyzer/actions/runs/50937626710).
-- [Full-stack verification of 03fea2c](https://github.com/kongbowoo/pcap-analyzer/actions/runs/50942859457): Go tests and frontend build passed; browser verification detected uncaught runtime errors.
-- [Container verification of 03fea2c](https://github.com/kongbowoo/pcap-analyzer/actions/runs/50942859459): image builds, startup and health checks passed; browser verification failed, and image packaging and ECS deployment were skipped.
-
-GitHub Pages can host static frontend assets only; full capture upload and analysis require the running Go API and SQLite.
+[Native binary HTTPS CI](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/native-ci.yml) runs Go vet, Go unit and integration tests, Vue build, Linux binary build and trusted HTTPS Chromium desktop/mobile end-to-end tests on synthetic captures in isolated temporary data directories. See the actual workflow conclusions and artifacts for verification.
 
 ## Analysis pipeline
 
@@ -237,4 +214,4 @@ This tree illustrates responsibility boundaries; consult the repository for the 
 
 ## Security and data handling
 
-PCAP files may contain identifiers, request parameters, cookies, or other sensitive information. Only analyze data you are authorized to handle, and protect the upload directory and SQLite database. Keep private-mode endpoints bound to loopback and use a trusted SSH tunnel. Private mode has no application-level login and must not be published directly. Public deployment requires authentication, authorization, access controls, upload limits, trusted HTTPS, and a security review.
+PCAP files may contain identifiers, request parameters, cookies, or other sensitive information. Only analyze data you are authorized to handle, and protect the upload directory and SQLite database. Keep private-mode endpoints bound to loopback and use a trusted SSH tunnel. The application provides registration, login, password changes and per-account task isolation. Public deployment requires trusted HTTPS, least privilege and appropriate access controls. The current high-throughput SQLite configuration does not guarantee database integrity after an abrupt crash; interrupted-task reconciliation is not database disaster recovery.

@@ -2,11 +2,11 @@
 
 [简体中文](README.md) · [English](README.en.md)
 
-[![全栈验证](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml/badge.svg)](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml) [![容器构建与部署](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml/badge.svg)](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml)
+[![原生二进制 HTTPS CI](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/native-ci.yml/badge.svg)](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/native-ci.yml)
 
 面向网络安全研究、流量分析与离线取证的 PCAP / PCAPNG 分析工作台。基于 Go、SQLite、Vue 3、TypeScript 和 ECharts，提供从抓包导入、协议解码、双向会话聚合到安全检测与原始报文证据回溯的一体化流程。
 
-[功能特性](#功能特性) · [配置与启动](#快速开始) · [容器部署](#容器部署) · [持续集成](#持续集成与验收) · [架构设计](docs/architecture/zh-CN.md)
+[功能特性](#功能特性) · [配置与启动](#快速开始) · [原生部署](#原生二进制部署) · [持续集成](#持续集成与验收) · [架构设计](docs/architecture/zh-CN.md)
 
 > **发布验证**：以 [原生二进制 HTTPS CI](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/native-ci.yml) 的最新运行结果为准；生产通过独立 ecs-ops 发布通道安装原生二进制并进行健康检查。
 
@@ -107,56 +107,33 @@ npm ci
 npm run build
 ~~~
 
-## 容器部署
+## 原生二进制部署
 
-### 本地 Docker Compose
-
-需要 Docker Engine 28+ 和支持 `up --wait` 的 Docker Compose v2。以下命令在仓库根目录、Bash 或 WSL 中执行：
+生产采用独立的 Go 可执行程序（内嵌 Vue 前端），无需 Docker 或 Nginx。以下命令在仓库根目录执行：
 
 ~~~bash
-docker build -t pcap-analyzer-backend:local -f deploy/Dockerfile.backend .
-docker build -t pcap-analyzer-frontend:local -f deploy/Dockerfile.frontend .
-PCAP_RELEASE=local docker compose -p pcap-analyzer -f deploy/compose.yml up -d --wait
+(cd frontend && npm ci && npm run build)
+mkdir -p backend/internal/webui/dist
+cp -a frontend/dist/. backend/internal/webui/dist/
+(cd backend && CGO_ENABLED=1 go build -trimpath -o ../pcap-server ./cmd/server)
 ~~~
 
-启动成功后访问 [http://127.0.0.1:18080](http://127.0.0.1:18080)。Go API 不直接暴露在宿主机上；Nginx 负责静态前端与 API 反向代理。SQLite 数据及上传文件位于 Docker 持久化卷。停止服务时使用 `PCAP_RELEASE=local docker compose -p pcap-analyzer -f deploy/compose.yml down`，不要添加 `-v`。
+使用可信证书启动 HTTPS（证书与私钥路径请按实际环境设置）：
 
-### 阿里云 ECS：GitHub Actions + SSH
-
-~~~mermaid
-flowchart LR
-  G[GitHub Actions] --> B[Go / Vue 镜像构建]
-  B --> T[容器端到端测试]
-  T -->|验收与启用| S[受限 SSH 部署]
-  S --> N[Nginx + Vue]
-  N --> A[Go API]
-  A --> D[(SQLite / PCAP 数据卷)]
-  U[本机浏览器] -->|SSH 隧道| N
+~~~bash
+PCAP_NATIVE_HTTPS=1 SERVER_ADDR=127.0.0.1:8443 DATA_DIR=./data \
+TLS_CERT_FILE=/path/to/fullchain.pem TLS_KEY_FILE=/path/to/privkey.pem ./pcap-server
 ~~~
 
-- 支持按 Git commit SHA 标记镜像、传输压缩镜像包、远端健康检查与失败时尝试恢复上一个可用版本。
-- 默认仅绑定服务器回环地址 `127.0.0.1:18080`，通过独立的 SSH 登录账户建立加密隧道访问。
-- 专用 CI 密钥、可信主机公钥及服务器地址通过 GitHub Environment Secrets 管理；仓库不保存秘密。
-- 仅在完成容器测试、且设置仓库变量 `ECS_DEPLOY_ENABLED=true` 后，才允许工作流连接 ECS。
+生产由 systemd 管理，监听已授权的 HTTPS 端口；独立 ecs-ops 发布通道负责按主线提交构建、测试、校验、受限 SSH 安装、服务健康检查和失败回滚。持久化数据目录独立于版本目录，发布不重置账号或历史数据。每个数据目录只运行一个实例。
 
-[详细部署与安全接入指南](deploy/README.md) · [部署工作流](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml) · [只读远程运维接入指南](deploy/REMOTE-OPS.md) · [只读运维工作流](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/ops-ecs.yml)
+服务收到 SIGTERM 后停止接收新任务，在最长 40 秒内等待 HTTP 请求和后台分析完成。超时中断的任务在下次启动时标为失败（interrupted），释放并发名额，保留原始上传文件（未主动删除）和已有结果；不自动重跑未完成分析。前端会自动重试暂时失败的任务状态查询。分析中的任务暂不可删除。
+
+旧版 Docker Compose 配置保留用于兼容测试，并非 ECS 生产部署方案。
 
 ## 持续集成与验收
 
-| 验证流程 | 验证内容 |
-|---|---|
-| [全栈验证](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/verify.yml) | Go vet、Go 测试、服务端及 Vue 构建、Chromium 真实上传及字段高亮 |
-| [容器构建与部署](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/deploy-ecs.yml) | 镜像构建、Compose 健康检查、Chromium 验收、通过后打包及可选 SSH 部署 |
-
-测试仅使用合成抓包数据。工作流运行记录的 Artifacts 区域提供可用的桌面/手机尺寸截图及日志，临时验证环境不是永久网站。
-
-**验证记录（2026-12-22）**
-
-- [上一轮全栈验证通过](https://github.com/kongbowoo/pcap-analyzer/actions/runs/50937626710)。
-- [03fea2c 全栈验证](https://github.com/kongbowoo/pcap-analyzer/actions/runs/50942859457)：Go 测试与前端构建通过；浏览器验收发现未处理的运行时异常。
-- [03fea2c 容器验证](https://github.com/kongbowoo/pcap-analyzer/actions/runs/50942859459)：镜像构建、启动及健康检查通过；浏览器验收失败，镜像打包及 ECS 部署未执行。
-
-GitHub Pages 仅能托管静态前端；完整的抓包上传与分析功能需要运行 Go API 和 SQLite。
+[原生二进制 HTTPS CI](https://github.com/kongbowoo/pcap-analyzer/actions/workflows/native-ci.yml)：Go vet、Go 单元与集成测试、Vue 构建、原生 Linux 可执行程序、可信 HTTPS、Chromium 桌面及移动端全栈验收。测试使用独立的临时数据目录与合成抓包，Artifacts 提供截图和发布包。以实际运行结论为准。
 
 ## 分析流水线
 
@@ -190,7 +167,7 @@ flowchart LR
 | GET | /api/tasks/{id}/alerts/{aid} | 告警详情与证据 |
 | GET | `/api/tasks/{id}/report?format=json` 或 `?format=html` | 导出报告 |
 
-上传使用 `multipart/form-data`，文件字段为 `file`。任务接收成功返回 `201`，达到并发上限返回 `429`。
+上传使用 `multipart/form-data`，文件字段为 `file`。任务接收成功返回 `201`，达到并发上限返回 `429`，服务排空时返回 `503`；删除分析中任务返回 `409`。
 
 ## 性能基准
 
@@ -239,4 +216,4 @@ pcap-analyzer/
 
 ## 安全与数据说明
 
-PCAP 可能包含账号标识、请求参数、Cookie 或其他敏感数据。请仅分析有权处理的数据，并妥善保护上传目录与 SQLite 文件。私有模式应保持端口仅绑定回环地址，并使用可信 SSH 隧道。该模式没有应用级登录，禁止直接对公网开放。若需要公开服务，须另行配置身份认证、授权、访问控制、上传限额和可信 HTTPS，并完成安全评审。
+PCAP 可能包含账号标识、请求参数、Cookie 或其他敏感数据。请仅分析有权处理的数据，并妥善保护上传目录与 SQLite 文件。私有模式应保持端口仅绑定回环地址，并使用可信 SSH 隧道。应用内置注册、登录、密码修改和按账号隔离任务；公开服务务必启用可信 HTTPS、最小权限及必要的访问控制。分析库采用高吞吐 SQLite 配置，异常断电或强制终止时不保证数据库完整性；任务恢复不等于数据库灾备。

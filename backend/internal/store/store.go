@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -150,7 +151,7 @@ type Store struct {
 func Open(path string) (*Store, error) {
 	// 面向一次性分析任务优化写入吞吐（mattn/go-sqlite3，CGO 引擎）：
 	//   journal_mode=MEMORY —— 回滚段放内存，消除 WAL 双写与 checkpoint 阶段；
-	//     崩溃只丢失进行中的事务（任务可整体重跑），已提交数据不受损
+	//     异常退出可能丢失或损坏分析数据；原始抓包可用于重新分析
 	//   page_size=16384     —— 大页减少顺序插入的页镜像开销
 	//   synchronous=OFF     —— 分析数据可重跑，换取写入吞吐
 	//   busy_timeout=15000  —— journal 非 WAL 时写锁排他，兜底并发任务与 API 读
@@ -184,7 +185,11 @@ func (s *Store) Checkpoint() error { return nil }
 // BuildIndexes 构建 packet_index 的二级索引（幂等）。
 // 必须在数据插入完成后、规则引擎查询前调用。
 func (s *Store) BuildIndexes() error {
-	_, err := s.db.Exec(deferredIndexes)
+	return s.BuildIndexesContext(context.Background())
+}
+
+func (s *Store) BuildIndexesContext(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, deferredIndexes)
 	return err
 }
 

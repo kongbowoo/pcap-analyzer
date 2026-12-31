@@ -70,10 +70,24 @@ try {
   await page.getByRole('button', {name:'注册账号',exact:true}).click()
   await page.locator('input[type=file]').waitFor({state:'attached'})
   await page.screenshot({path:output+'/tasks-empty-desktop.png',fullPage:true})
+  // Simulate a transient outage during task-status polling, while leaving the
+  // upload and analysis pipeline entirely real.
+  let failedStatusRequest = false
+  const taskStatusRoute = url => /^\/api\/tasks\/[0-9a-f]{32}$/.test(url.pathname)
+  await page.route(taskStatusRoute, async route => {
+    if (!failedStatusRequest && route.request().method() === 'GET') {
+      failedStatusRequest = true
+      await route.fulfill({status:503,json:{error:'SHUTTING_DOWN',message:'Service restarting'}})
+    } else await route.continue()
+  })
   await page.locator('input[type=file]').setInputFiles({
     name: 'ci-synthetic.pcap', mimeType: 'application/octet-stream', buffer: fixture(),
   })
+  await page.getByText('连接暂时中断，正在重试', {exact:true}).waitFor()
   await page.locator('.task-context .st-completed').waitFor({ timeout: 60_000 })
+  await page.getByText('连接暂时中断，正在重试', {exact:true}).waitFor({state:'hidden'})
+  assert.equal(failedStatusRequest,true)
+  await page.unroute(taskStatusRoute)
   const tasks = await getJSON(page,'/api/tasks')
   const task = tasks.find(t => t.filename === 'ci-synthetic.pcap')
   assert.equal(task?.status, 'completed')
