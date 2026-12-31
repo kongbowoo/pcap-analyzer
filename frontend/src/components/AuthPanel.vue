@@ -1,7 +1,7 @@
 <template>
   <div :class="['auth-wrap', { overlay: mode === 'password' }]">
     <section class="auth-card" :role="mode === 'password' ? 'dialog' : undefined" :aria-modal="mode === 'password' ? true : undefined" aria-labelledby="auth-title">
-      <div class="auth-brand"><span>P</span><strong>PCAP ANALYZER</strong></div>
+      <div class="auth-brand"><span>P</span><strong>PcapAnalyzer</strong></div>
       <h1 id="auth-title">{{ mode === 'password' ? '修改密码' : registerMode ? '创建账号' : '登录分析工作台' }}</h1>
       <p class="auth-subtitle">{{ mode === 'password' ? '修改后需要使用新密码重新登录。' : '使用个人账号访问你的抓包分析任务。' }}</p>
       <p v-if="notice" class="auth-notice" role="status">{{ notice }}</p>
