@@ -6,12 +6,12 @@
     <button v-if="drawer" class="drawer-shade" aria-label="关闭导航" @click="drawer = false"></button>
     <aside class="sidebar" :class="{ open: drawer }" aria-label="主导航">
       <button class="brand" @click="backHome" aria-label="返回任务列表">
-        <span class="brand-mark">P</span><span class="brand-copy"><strong>PCAP ANALYZER</strong><small>NETWORK FORENSICS</small></span>
+        <span class="brand-mark">P</span><span class="brand-copy"><strong>PcapAnalyzer</strong><small>Network Forensics</small></span>
       </button>
-      <div class="side-label">WORKSPACE</div>
+      <div class="side-label">Workspace</div>
       <button class="side-link" aria-label="分析任务" title="分析任务" :class="{ active: !currentTask }" @click="backHome"><NavIcon name="tasks" /><span>分析任务</span></button>
       <template v-if="currentTask">
-        <div class="side-label">TRAFFIC INSPECTION</div>
+        <div class="side-label">Traffic Inspection</div>
         <button v-for="tab in tabs" :key="tab.key" class="side-link" :aria-label="tab.label" :title="tab.label" :aria-current="activeTab===tab.key ? 'page' : undefined" :class="{ active: activeTab === tab.key }" @click="navigate(tab.key)">
           <NavIcon :name="tab.key" /><span>{{ tab.label }}</span>
         </button>
